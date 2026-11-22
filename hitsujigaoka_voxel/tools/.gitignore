@@ -1,0 +1,3 @@
+*.npy
+atlas_*.webp
+meta_*.json

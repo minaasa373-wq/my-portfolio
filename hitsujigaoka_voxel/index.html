@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>羊ヶ丘展望台 ボクセルジオラマ — Boys, be ambitious</title>
+<style>
+:root{--ink:#1f2a33;--dim:#5d6b77;--panel:rgba(255,255,255,.82);--line:#d5dde3;--accent:#2f7d4f;--gold:#b88a2d}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;color:var(--ink);
+  font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif}
+#stage{position:fixed;inset:0;touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}
+#sky,#view,#fx{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fx{pointer-events:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;
+  font:600 12px/1.2 "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;white-space:nowrap;
+  padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.9);color:var(--ink);
+  box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .25s}
+.pin::after{content:"";position:absolute;left:50%;top:100%;width:1.5px;height:16px;background:rgba(255,255,255,.9);transform:translateX(-50%)}
+.pin.main{background:var(--ink);color:#fff;font-size:13px}
+.pin.main::after{background:var(--ink)}
+.pin.hide{opacity:0;pointer-events:none}
+header{position:fixed;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 10px rgba(255,255,255,.6)}
+header h1{margin:0;font-size:30px;letter-spacing:.12em;font-weight:700}
+header .sub{font-size:12px;letter-spacing:.3em;color:var(--dim);margin-top:6px}
+header .quote{margin-top:14px;font-style:italic;font-size:20px;letter-spacing:.04em;color:var(--gold);font-family:Georgia,"Times New Roman",serif}
+.winter header .quote{color:#7a6230}
+#panel{position:fixed;right:18px;top:18px;width:250px;background:var(--panel);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:12px;padding:14px 14px 12px;
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;font-size:12px;box-shadow:0 6px 24px rgba(0,0,0,.12)}
+#panel h3{margin:12px 0 6px;font-size:11px;letter-spacing:.2em;color:var(--dim);font-weight:600}
+#panel h3:first-child{margin-top:0}
+.seg{display:flex;background:#eef2f4;border-radius:8px;padding:3px;gap:3px}
+.seg button{flex:1}
+button{font:inherit;border:0;background:transparent;padding:7px 8px;border-radius:6px;cursor:pointer;color:var(--ink)}
+.seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
+.poi{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.poi button{background:#f3f6f7;border:1px solid var(--line);text-align:left}
+.poi button:hover{border-color:var(--accent)}
+.poi button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.row{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:8px;margin:6px 0}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.toggles{display:flex;flex-wrap:wrap;gap:5px}
+.tog{background:#f3f6f7;border:1px solid var(--line)}
+.tog.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+#info{position:fixed;left:24px;bottom:20px;max-width:430px;background:var(--panel);backdrop-filter:blur(8px);
+  border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  font-size:12.5px;line-height:1.75;box-shadow:0 6px 24px rgba(0,0,0,.1);transition:opacity .3s}
+#info b{font-size:14px}
+#hint{position:fixed;right:22px;bottom:16px;font:11px/1.6 system-ui,sans-serif;color:var(--dim);text-align:right;text-shadow:0 0 6px #fff}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font:14px system-ui;letter-spacing:.3em;color:var(--dim)}
+@media (max-width:760px){
+  header h1{font-size:20px}header .sub{font-size:9px;letter-spacing:.15em}header .quote{font-size:14px;margin-top:6px}
+  header{left:14px;top:12px}
+  #panel{left:8px;right:8px;top:auto;bottom:8px;width:auto;padding:8px}
+  #panel .hide-sm,#panel h3,.toggles{display:none}
+  .poi{display:flex;overflow-x:auto;gap:5px;margin-top:6px;scrollbar-width:none}
+  .poi button{flex:0 0 auto;padding:6px 10px}
+  #info{display:none}
+  .pin{font-size:10px;padding:3px 7px}.pin.main{font-size:11px}
+  #hint{display:none}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="sky"></canvas>
+  <canvas id="view"></canvas>
+  <canvas id="fx"></canvas>
+  <div id="labels"></div>
+</div>
+<header>
+  <h1>さっぽろ羊ヶ丘展望台</h1>
+  <div class="sub">HITSUJIGAOKA OBSERVATION HILL · VOXEL DIORAMA</div>
+  <div class="quote">“Boys, be ambitious.”</div>
+</header>
+<div id="panel">
+  <h3>季節</h3>
+  <div class="seg" id="season"><button data-v="summer" class="on">夏</button><button data-v="winter">冬</button></div>
+  <h3>見どころへ移動</h3>
+  <div class="poi" id="poi"></div>
+  <div class="hide-sm">
+    <h3>カメラ</h3>
+    <div class="row"><label for="pitch">俯角</label><input id="pitch" type="range" min="15" max="80" value="34"></div>
+    <div class="row"><label for="zoom">ズーム</label><input id="zoom" type="range" min="50" max="500" value="100"></div>
+  </div>
+  <h3>表示</h3>
+  <div class="toggles">
+    <button class="tog on" id="tAuto">自動回転</button>
+    <button class="tog on" id="tLabel">名所ラベル</button>
+    <button class="tog on" id="tCrisp">くっきりボクセル</button>
+  </div>
+</div>
+<div id="info"></div>
+<div id="hint">ドラッグ：回転・俯角　ホイール/ピンチ：ズーム<br>ラベルをクリックでその場所へ</div>
+<div id="loading">LOADING…</div>
+<script src="meta.js"></script>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const META = window.SCENE_META;
+const stage = $('stage'), cv = $('view'), ctx = cv.getContext('2d');
+const sky = $('sky'), sk = sky.getContext('2d'), fx = $('fx'), fxc = fx.getContext('2d');
+const atlases = {};
+const PIVOT = 144;              // 回転中心（クラーク像）
+
+// 見どころ: [id, 名前, x(東+), y(北+), z, ズーム, 説明]  座標はボクセル（像の位置が原点）
+const POIS = [
+  ['all', '全景', 0, 0, 30, 1.0, '<b>さっぽろ羊ヶ丘展望台</b><br>札幌市豊平区の丘。芝生の広場の中心にクラーク博士の像が立ち、羊の放牧場、ラベンダー畑、レストハウスが囲みます。北の眼下には札幌ドームと市街地。'],
+  ['clark', 'クラーク像', 0, 2, 66, 3.6, '<b>クラーク博士像</b><br>札幌農学校の初代教頭ウィリアム・S・クラーク。右手を高く掲げて遥か彼方を指し、左手に書物を抱えています。台座の銘板には “Boys, be ambitious”。'],
+  ['deck', '展望デッキ', 0, 57, 36, 2.2, '<b>北の展望デッキ</b><br>丘の北端から石狩平野へ向かって視界が開けます。クラーク像が指さすのもこちらの方角。'],
+  ['sheep', '羊の放牧場', 89, 23, 30, 2.4, '<b>羊の放牧場</b><br>白い柵の牧草地で、顔と脚の黒いサフォーク種の羊がのんびり草をはみます。奥には赤い牧舎。（冬は舎飼いのため不在）'],
+  ['lavender', 'ラベンダー畑', -87, 42, 22, 2.2, '<b>ラベンダー畑</b><br>夏になると紫の畝が並ぶ花畑。'],
+  ['rest', 'レストハウス', 0, -92, 46, 2.2, '<b>レストハウス</b><br>ジンギスカンや乳製品が名物の休憩所。赤い寄棟屋根が目印です。'],
+  ['dome', '札幌ドーム', -48, 118, 18, 2.4, '<b>札幌ドーム</b><br>展望台からよく見える銀色の大屋根。ジオラマでは距離を縮めて丘のふもとに置いています。'],
+  ['pledge', '大志の誓い', 23, -16, 34, 3.4, '<b>大志の誓い</b><br>自分の大志を書いて投函できる投函箱。'],
+];
+const LABEL_SHOW = ['clark', 'deck', 'sheep', 'lavender', 'rest', 'dome', 'pledge'];
+
+const S = window.__S = { season: 'summer', yaw: Math.PI + 0.62, pitch: 34 * Math.PI / 180, zoom: 1,
+  auto: true, labels: true, crisp: true, vyaw: 0,
+  tx: 0, ty: 0, tz: 30, poi: 'all' };
+let cam = { tx: 0, ty: 0, tz: 30, zoomMul: 1 };     // 補間中のカメラ
+let camTo = { tx: 0, ty: 0, tz: 30, zoomMul: 1 };
+
+let W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.round(innerWidth * DPR); H = Math.round(innerHeight * DPR);
+  for (const c of [cv, sky, fx]){ c.width = W; c.height = H; }
+  drawSky();
+}
+
+function drawSky(){
+  const g = sk.createLinearGradient(0, 0, 0, H);
+  if (S.season === 'winter'){ g.addColorStop(0, '#b9c8d6'); g.addColorStop(.6, '#e3e9ee'); g.addColorStop(1, '#f3f5f7'); }
+  else { g.addColorStop(0, '#5fa6e0'); g.addColorStop(.55, '#bfe0f5'); g.addColorStop(1, '#eef7ee'); }
+  sk.fillStyle = g; sk.fillRect(0, 0, W, H);
+  // 雲
+  const rnd = mulberry(7);
+  sk.fillStyle = S.season === 'winter' ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.6)';
+  for (let i = 0; i < 9; i++){
+    const x = rnd() * W, y = rnd() * H * 0.35, s = (40 + rnd() * 90) * DPR;
+    for (let j = 0; j < 5; j++){ sk.beginPath(); sk.ellipse(x + (j - 2) * s * .45, y + Math.sin(j * 2.1) * s * .12, s * .5, s * .28, 0, 0, 7); sk.fill(); }
+  }
+}
+function mulberry(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function fitScale(){
+  const p = S.pitch, sq = Math.sin(p), up = Math.cos(p);
+  const footprint = 288 * 1.414;
+  const hk = innerWidth > 760 ? 0.84 : 0.62;
+  return Math.min(W * 0.92 / footprint, H * hk / (footprint * sq + 60 * up));
+}
+
+// voxel (x東, y北, z) -> screen
+function project(x, y, z, P){
+  const px = x, py = y;                      // スライス画像座標 (iy-PIVOT) = y
+  return [P.ox + (P.co * px + P.si * py) * P.s, P.oy + (P.si * px - P.co * py) * P.s * P.sq - z * P.step];
+}
+
+function render(){
+  const L = META[S.season].layers, N = L.length, atlas = atlases[S.season];
+  const s = fitScale() * S.zoom * cam.zoomMul;
+  const sq = Math.sin(S.pitch), up = Math.cos(S.pitch);
+  const co = Math.cos(S.yaw), si = Math.sin(S.yaw);
+  const P = { s, sq, co, si, step: s * up, ox: 0, oy: 0 };
+  // 注視点を画面中央へ
+  const [tx, ty] = project(cam.tx, cam.ty, cam.tz, P);
+  const cxs = innerWidth > 760 ? (W - 280 * DPR) / 2 : W / 2;
+  P.ox = cxs - tx; P.oy = H * (innerWidth > 760 ? 0.54 : 0.47) - ty;
+
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  // 台座の影
+  ctx.save(); ctx.translate(P.ox, P.oy + 8 * s); ctx.scale(1, sq);
+  const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, 230 * s);
+  rg.addColorStop(0, 'rgba(20,40,30,.35)'); rg.addColorStop(.7, 'rgba(20,40,30,.18)'); rg.addColorStop(1, 'rgba(20,40,30,0)');
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(0, 0, 230 * s, 0, 7); ctx.fill(); ctx.restore();
+
+  const a = s * co, b = s * sq * si, c = s * si, d = -s * sq * co;
+  const reps = Math.max(1, Math.ceil(P.step - 0.25));
+  ctx.imageSmoothingEnabled = !S.crisp;
+  for (let i = 0; i < N; i++){
+    const l = L[i]; if (!l) continue;
+    const by = P.oy - i * P.step;
+    for (let r = 0; r < reps; r++){
+      ctx.setTransform(a, b, c, d, P.ox, by - r * P.step / reps);
+      ctx.drawImage(atlas, l[0], l[1], l[2], l[3], l[4], l[5], l[2], l[3]);
+    }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  placeLabels(P);
+}
+
+// ---- labels
+const pinEls = {};
+function buildLabels(){
+  for (const id of LABEL_SHOW){
+    const p = POIS.find(q => q[0] === id);
+    const el = document.createElement('div'); el.className = 'pin' + (id === 'clark' ? ' main' : '');
+    el.textContent = p[1]; el.onclick = () => goPoi(id);
+    $('labels').append(el); pinEls[id] = el;
+  }
+}
+const LABEL_Z = { clark: 92, deck: 44, sheep: 42, lavender: 30, rest: 64, dome: 34, pledge: 42 };
+function placeLabels(P){
+  for (const id of LABEL_SHOW){
+    const p = POIS.find(q => q[0] === id), el = pinEls[id];
+    const hidden = !S.labels || (id === 'lavender' && S.season === 'winter') || (id === 'sheep' && false);
+    const [x, y] = project(p[2], p[3], LABEL_Z[id], P);
+    el.style.left = (x / DPR) + 'px'; el.style.top = (y / DPR - 14) + 'px';
+    el.classList.toggle('hide', hidden || x < 0 || y < 0 || x > W || y > H);
+  }
+}
+
+// ---- POI navigation
+function goPoi(id){
+  const p = POIS.find(q => q[0] === id); S.poi = id;
+  camTo = { tx: p[2], ty: p[3], tz: p[4], zoomMul: p[5] };
+  S.zoom = 1; $('zoom').value = 100;
+  for (const b of $('poi').children) b.classList.toggle('on', b.dataset.id === id);
+  $('info').innerHTML = p[6] + (id === 'lavender' && S.season === 'winter' ? '<br><small>（冬は雪の下です）</small>' : '');
+  if (id === 'clark'){ animYaw(Math.PI + 0.5); }
+}
+let yawAnim = null;
+function animYaw(target){
+  const two = Math.PI * 2; const dd = ((target - S.yaw) % two + two + Math.PI) % two - Math.PI;
+  yawAnim = { from: S.yaw, to: S.yaw + dd, t: 0 };
+}
+for (const p of POIS){
+  const b = document.createElement('button'); b.textContent = p[1]; b.dataset.id = p[0];
+  b.onclick = () => goPoi(p[0]); $('poi').append(b);
+}
+
+// ---- snow
+const flakes = Array.from({ length: 260 }, () => ({ x: Math.random(), y: Math.random(), r: .6 + Math.random() * 2.2, v: .02 + Math.random() * .05, ph: Math.random() * 6 }));
+function drawFx(dt, t){
+  fxc.clearRect(0, 0, W, H);
+  if (S.season !== 'winter') return;
+  fxc.fillStyle = 'rgba(255,255,255,.9)';
+  for (const f of flakes){
+    f.y += f.v * dt * (0.6 + f.r / 3); if (f.y > 1.02){ f.y = -0.02; f.x = Math.random(); }
+    const x = (f.x + Math.sin(t / 1400 + f.ph) * .01) * W, y = f.y * H;
+    fxc.beginPath(); fxc.arc(x, y, f.r * DPR, 0, 7); fxc.fill();
+  }
+}
+
+// ---- input
+const Pt = new Map(); let lx = 0, ly = 0, lt = 0, pinch0 = 0, zoom0 = 1;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.classList.contains('pin')) return;
+  stage.setPointerCapture(e.pointerId); Pt.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  stage.classList.add('drag'); lx = e.clientX; ly = e.clientY; lt = performance.now(); S.vyaw = 0; yawAnim = null;
+  if (Pt.size === 2){ const [a, b] = [...Pt.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = S.zoom; }
+});
+stage.addEventListener('pointermove', e => {
+  if (!Pt.has(e.pointerId)) return;
+  Pt.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (Pt.size === 2){ const [a, b] = [...Pt.values()]; setZoom(zoom0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0); return; }
+  const now = performance.now(), dx = e.clientX - lx, dy = e.clientY - ly;
+  S.yaw -= dx * 0.008; setPitch(S.pitch + dy * 0.005);
+  S.vyaw = -dx * 0.008 / Math.max(1, now - lt) * 900;
+  lx = e.clientX; ly = e.clientY; lt = now;
+});
+const up_ = e => { Pt.delete(e.pointerId); if (!Pt.size) stage.classList.remove('drag'); };
+stage.addEventListener('pointerup', up_); stage.addEventListener('pointercancel', up_);
+stage.addEventListener('wheel', e => { e.preventDefault(); setZoom(S.zoom * Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
+function setPitch(p){ S.pitch = Math.min(80 * Math.PI / 180, Math.max(15 * Math.PI / 180, p)); $('pitch').value = Math.round(S.pitch * 180 / Math.PI); }
+function setZoom(z){ S.zoom = Math.min(5, Math.max(0.5, z)); $('zoom').value = Math.round(S.zoom * 100); }
+$('pitch').oninput = e => setPitch(+e.target.value * Math.PI / 180);
+$('zoom').oninput = e => setZoom(+e.target.value / 100);
+const tog = (id, key) => $(id).onclick = () => { S[key] = !S[key]; $(id).classList.toggle('on', S[key]); };
+tog('tAuto', 'auto'); tog('tLabel', 'labels'); tog('tCrisp', 'crisp');
+for (const b of $('season').children) b.onclick = () => setSeason(b.dataset.v);
+function setSeason(v){
+  S.season = v; document.body.classList.toggle('winter', v === 'winter');
+  for (const b of $('season').children) b.classList.toggle('on', b.dataset.v === v);
+  drawSky(); goPoi(S.poi);
+}
+
+// ---- loop
+let prev = performance.now();
+function tick(now){
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+  const k = 1 - Math.pow(0.02, dt);
+  for (const key of ['tx', 'ty', 'tz', 'zoomMul']) cam[key] += (camTo[key] - cam[key]) * k;
+  if (yawAnim){ yawAnim.t = Math.min(1, yawAnim.t + dt / 1.2); const e = 1 - Math.pow(1 - yawAnim.t, 3); S.yaw = yawAnim.from + (yawAnim.to - yawAnim.from) * e; if (yawAnim.t >= 1) yawAnim = null; }
+  else if (!Pt.size){
+    if (Math.abs(S.vyaw) > 0.01){ S.yaw += S.vyaw * dt; S.vyaw *= Math.pow(0.05, dt); }
+    else if (S.auto) S.yaw += 0.12 * dt;
+  }
+  render(); drawFx(dt, now);
+  requestAnimationFrame(tick);
+}
+
+let loaded = 0;
+for (const v of ['summer', 'winter']){
+  const im = new Image(); im.onload = () => { if (++loaded === 2) start(); }; im.src = `atlas_${v}.webp`; atlases[v] = im;
+}
+function start(){
+  $('loading').remove(); resize(); addEventListener('resize', resize);
+  buildLabels(); goPoi('all'); setPitch(S.pitch);
+  requestAnimationFrame(tick);
+}
+})();
+</script>
+</body>
+</html>
