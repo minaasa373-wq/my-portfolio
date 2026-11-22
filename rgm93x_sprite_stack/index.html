@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RGM-93X アウフバウ・カスタム — Sprite Stack Viewer</title>
+<style>
+:root{
+  --bg0:#0b0f18;--bg1:#121a29;--panel:rgba(18,26,41,.78);--line:#26324a;
+  --ink:#e8e2d4;--dim:#8b96ad;--navy:#3a4670;--orange:#f39a2b;--cyan:#3ff2e0;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg0);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:1fr 300px}
+#stage{position:relative;overflow:hidden;cursor:grab;touch-action:none;
+  background:radial-gradient(120% 90% at 50% 38%,#1c2740 0%,#101725 55%,#080b12 100%)}
+#stage.drag{cursor:grabbing}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scan{position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+.hud{position:absolute;pointer-events:none;font-size:11px;letter-spacing:.08em;color:var(--dim)}
+.hud b{color:var(--ink);font-weight:600}
+#title{left:22px;top:18px;pointer-events:none}
+#title .code{font:800 42px/1 "Arial Narrow","Roboto Condensed",Impact,sans-serif;letter-spacing:.02em;color:var(--ink)}
+#title .jp{font-size:20px;font-weight:700;margin-top:4px}
+#title .en{font-size:10px;color:var(--dim);letter-spacing:.25em;margin-top:4px}
+#title .tag{display:inline-block;margin-top:10px;padding:3px 8px;border:1px solid var(--orange);color:var(--orange);font-size:10px;letter-spacing:.2em}
+#readout{left:22px;bottom:18px;line-height:1.7;font-variant-numeric:tabular-nums}
+#compass{right:22px;top:20px;width:86px;height:86px}
+#hint{right:22px;bottom:18px;text-align:right;line-height:1.7}
+.corner{position:absolute;width:22px;height:22px;border:2px solid var(--orange);opacity:.7;pointer-events:none}
+.c1{left:10px;top:10px;border-right:0;border-bottom:0}.c2{right:10px;top:10px;border-left:0;border-bottom:0}
+.c3{left:10px;bottom:10px;border-right:0;border-top:0}.c4{right:10px;bottom:10px;border-left:0;border-top:0}
+#loading{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;letter-spacing:.3em;color:var(--cyan)}
+
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:16px 16px 28px;backdrop-filter:blur(6px)}
+h2{font-size:12px;letter-spacing:.12em;margin:18px 0 10px;padding:4px 10px;background:var(--navy);
+  clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);display:flex;gap:8px;align-items:center}
+h2 small{color:var(--dim);font-weight:400;letter-spacing:.15em}
+h2:first-child{margin-top:0}
+.row{display:grid;grid-template-columns:84px 1fr 44px;align-items:center;gap:8px;margin:8px 0;font-size:12px}
+.row output{font-variant-numeric:tabular-nums;color:var(--cyan);text-align:right;font-size:11px}
+input[type=range]{width:100%;accent-color:var(--orange)}
+.btns{display:flex;flex-wrap:wrap;gap:6px}
+button,.tog{font:inherit;font-size:11px;color:var(--ink);background:#1a2336;border:1px solid var(--line);
+  padding:6px 10px;border-radius:3px;cursor:pointer;letter-spacing:.05em}
+button:hover,.tog:hover{border-color:var(--orange)}
+.tog.on{background:var(--orange);color:#1a1206;border-color:var(--orange);font-weight:700}
+#dirs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#dirs canvas{width:100%;aspect-ratio:3/4;background:#0d1320;border:1px solid var(--line);border-radius:3px;cursor:pointer;display:block}
+#dirs canvas:hover{border-color:var(--cyan)}
+#dirs div{font-size:9px;text-align:center;color:var(--dim);margin-top:2px;letter-spacing:.1em}
+#slicebox{display:grid;grid-template-columns:1fr;gap:6px}
+#slice{width:100%;aspect-ratio:335/256;background:
+  repeating-conic-gradient(#141b2a 0 25%,#0f1522 0 50%) 0 0/16px 16px;border:1px solid var(--line);border-radius:3px;image-rendering:pixelated}
+table{width:100%;border-collapse:collapse;font-size:11px}
+td{padding:4px 2px;border-bottom:1px dashed var(--line)}
+td:first-child{color:var(--dim);width:46%}
+.note{font-size:10.5px;color:var(--dim);line-height:1.7}
+.note b{color:var(--ink)}
+.sw{display:inline-block;width:10px;height:10px;border:1px solid #0006;vertical-align:-1px;margin-right:4px}
+@media (max-width:820px){
+  #app{grid-template-columns:1fr;grid-template-rows:62vh 1fr}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  #title{left:16px;top:14px}#title .code{font-size:26px}#title .jp{font-size:13px}
+  #title .en,#title .tag{display:none}
+  #readout{left:16px;bottom:12px;font-size:9px}
+  #compass{width:64px;height:64px}#hint{display:none}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="view"></canvas>
+    <div class="scan"></div>
+    <div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div>
+    <div class="hud" id="title">
+      <div class="code">RGM-93X</div>
+      <div class="jp">アウフバウ・カスタム</div>
+      <div class="en">AUFBAU CUSTOM · SPRITE STACK</div>
+      <div class="tag">E.F.S.F. / 18.4 m</div>
+    </div>
+    <canvas class="hud" id="compass" width="172" height="172"></canvas>
+    <div class="hud" id="readout"></div>
+    <div class="hud" id="hint">ドラッグ：回転 / 上下で俯角<br>ホイール・ピンチ：ズーム<br>← → ↑ ↓ / Space：自動回転</div>
+    <div id="loading">LOADING SLICES…</div>
+  </div>
+  <aside>
+    <h2>表示 <small>VIEW</small></h2>
+    <div class="row"><label for="pitch">俯角</label><input id="pitch" type="range" min="12" max="65" value="28"><output id="pitchO"></output></div>
+    <div class="row"><label for="zoom">ズーム</label><input id="zoom" type="range" min="40" max="300" value="100"><output id="zoomO"></output></div>
+    <div class="row"><label for="spin">回転速度</label><input id="spin" type="range" min="-60" max="60" value="18"><output id="spinO"></output></div>
+    <div class="row"><label for="explode">分解表示</label><input id="explode" type="range" min="0" max="100" value="0"><output id="explodeO"></output></div>
+    <div class="btns">
+      <span class="tog on" id="tAuto">自動回転</span>
+      <span class="tog on" id="tShadow">影</span>
+      <span class="tog on" id="tFloor">ターンテーブル</span>
+      <span class="tog" id="tPixel">ドット絵</span>
+      <span class="tog" id="tLight">センサー発光</span>
+    </div>
+
+    <h2>8方向スナップ <small>DIRECTIONS</small></h2>
+    <div id="dirs"></div>
+
+    <h2>スライス <small>LAYER SCAN</small></h2>
+    <div id="slicebox">
+      <canvas id="slice" width="335" height="256"></canvas>
+      <div class="row"><label for="layer">レイヤー</label><input id="layer" type="range" min="-1" max="487" value="-1"><output id="layerO"></output></div>
+      <div class="note">スライダーを動かすと該当レイヤーが本体上でシアンに光ります。<b>-1</b> で解除。</div>
+    </div>
+
+    <h2>基本スペック <small>SPEC</small></h2>
+    <table>
+      <tr><td>型式番号</td><td>RGM-93X</td></tr>
+      <tr><td>機体名</td><td>アウフバウ・カスタム</td></tr>
+      <tr><td>全高</td><td>18.4 m</td></tr>
+      <tr><td>本体重量</td><td>43.8 t</td></tr>
+      <tr><td>全備重量</td><td>61.2 t</td></tr>
+      <tr><td>装甲材質</td><td>チタニウム合金セラミック複合材</td></tr>
+      <tr><td>主兵装</td><td>可変式ビーム・カービン</td></tr>
+      <tr><td>防御装備</td><td>分割式リアクティブ・シールドプレート</td></tr>
+    </table>
+
+    <h2>カラー <small>COLOR</small></h2>
+    <div class="note">
+      <span class="sw" style="background:#e6dcc8"></span>ホワイト（装甲基調）<br>
+      <span class="sw" style="background:#3a4670"></span>ダークブルー（主構造）<br>
+      <span class="sw" style="background:#5c5f66"></span>グレー（関節・フレーム）<br>
+      <span class="sw" style="background:#f39a2b"></span>オレンジ（アクセント）<br>
+      <span class="sw" style="background:#3ff2e0"></span>発光部（センサー等）
+    </div>
+
+    <h2>データ <small>STACK</small></h2>
+    <div class="note" id="stats"></div>
+    <div class="note" style="margin-top:8px">
+      三面図（正面・左側面・背面・右側面）のシルエットからビジュアルハルでボクセル形状を復元し、
+      各面の法線と遮蔽を考慮して4方向の絵から色を投影。高さ方向に切った水平スライスを
+      1枚ずつ回転・圧縮して積み重ねて描画しています（Sprite Stacking）。
+      <br><a href="atlas.webp" target="_blank" style="color:var(--cyan)">スライス・アトラスを開く</a>
+    </div>
+  </aside>
+</div>
+<script src="meta.js"></script>
+<script>
+(() => {
+const META = window.STACK_META, LAYERS = META.layers, N = LAYERS.length;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), cv = $('view'), ctx = cv.getContext('2d');
+const atlas = new Image();
+
+// ---- state
+const S = window.__S = { yaw: 0.35, pitch: 28*Math.PI/180, zoom: 1, spin: 18, explode: 0,
+  auto: true, shadow: true, floor: true, pixel: false, glow: false, layer: -1, vyaw: 0 };
+const MODEL_H = N;                 // voxels
+const FOOT_R = 190;                // turntable radius in voxels
+
+// ---- offscreen buffers
+const buf = document.createElement('canvas'), bctx = buf.getContext('2d');   // stack layer buffer
+const shd = document.createElement('canvas'), sctx = shd.getContext('2d');   // low-res shadow buffer
+let W = 0, H = 0, DPR = 1;
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  const r = stage.getBoundingClientRect();
+  W = Math.max(1, Math.round(r.width * DPR)); H = Math.max(1, Math.round(r.height * DPR));
+  cv.width = W; cv.height = H;
+}
+
+// Camera layout for a w×h frame at `scale` px per voxel.
+const BAND = 24, BAND_GAP = 18;                        // exploded view: bands of 24 layers
+function layout(w, h, pitch, scale, ex, yshift){
+  const sq = Math.sin(pitch), up = Math.cos(pitch);
+  const step = scale * up;                             // screen px per voxel layer
+  const egap = (ex || 0) * BAND_GAP * scale;           // extra lift per band
+  const totalH = MODEL_H * step + Math.floor(N / BAND) * egap + FOOT_R * scale * sq;
+  const cx = w / 2;
+  const cy = h / 2 + totalH / 2 - FOOT_R * scale * sq * 0.55 + (yshift || 0);
+  return { sq, up, step, egap, cx, cy, scale };
+}
+const layerY = (Lo, i) => Lo.cy - i * Lo.step - Math.floor(i / BAND) * Lo.egap;
+// 2D affine for a slice: flip local y (front = +y), rotate by yaw, squash by sin(pitch)
+function mat(yaw, scale, sq){
+  const co = Math.cos(yaw), si = Math.sin(yaw);
+  return [scale * co, scale * sq * si, scale * si, -scale * sq * co, co, si];
+}
+
+// The sprite stack itself: every horizontal slice, bottom → top, each shifted up by `step`.
+function drawSlices(c2, Lo, yaw, opt){
+  const [a, b, c, d] = mat(yaw, Lo.scale, Lo.sq);
+  const reps = Math.max(1, Math.ceil(Lo.step - 0.2));   // close gaps if a layer > 1px
+  c2.imageSmoothingEnabled = !opt.pixel;
+  for (let i = 0; i < N; i++){
+    const L = LAYERS[i]; if (!L) continue;
+    const baseY = layerY(Lo, i);
+    for (let r = 0; r < reps; r++){
+      c2.setTransform(a, b, c, d, Lo.cx, baseY - r * (Lo.step / reps));
+      c2.drawImage(atlas, L[0], L[1], L[2], L[3], L[4], L[5], L[2], L[3]);
+    }
+  }
+  if (opt.layer >= 0 && LAYERS[opt.layer]){
+    const L = LAYERS[opt.layer];
+    c2.setTransform(a, b, c, d, Lo.cx, layerY(Lo, opt.layer));
+    c2.drawImage(tintSlice(opt.layer), L[4] - 2, L[5] - 2);
+  }
+  c2.setTransform(1,0,0,1,0,0);
+}
+
+function drawGlow(c2, Lo, yaw){
+  const co = Math.cos(yaw), si = Math.sin(yaw);
+  c2.save(); c2.setTransform(1,0,0,1,0,0);
+  c2.globalCompositeOperation = 'lighter';
+  for (const g of GLOWS){
+    const px = g[0], py = -g[1];
+    const facing = si * g[2] + co * g[3];
+    const vis = Math.min(1, Math.max(0, (facing + 0.15) / 0.6));
+    if (vis <= 0) continue;
+    const X = Lo.cx + (co*px + si*py) * Lo.scale;
+    const Y = layerY(Lo, g[4]) + (si*px - co*py) * Lo.scale * Lo.sq;
+    const pulse = 0.85 + 0.15 * Math.sin(perfNow / 260 + g[4]);
+    const R = Lo.scale * g[5] * (1.2 + 0.25 * Math.sin(perfNow / 400 + g[0]));
+    const grd = c2.createRadialGradient(X, Y, 0, X, Y, R);
+    grd.addColorStop(0, `rgba(200,255,250,${0.95*vis*pulse})`);
+    grd.addColorStop(0.18, `rgba(63,242,224,${0.75*vis*pulse})`);
+    grd.addColorStop(1, 'rgba(63,242,224,0)');
+    c2.fillStyle = grd; c2.fillRect(X - R, Y - R, R*2, R*2);
+  }
+  c2.restore();
+}
+
+// glow anchors (voxel space, extracted from cyan voxels): [x, y(front+), nx, ny, z, radius]
+const GLOWS = [[-7, 71, 0, 1, 436, 16], [37, 0, 0.2, 1, 475, 12], [-112, 40, -0.2, 1, 214, 11], [-100, 43, -1, 0.2, 423, 9]];
+let perfNow = 0;
+
+const tintCache = new Map();
+function tintSlice(i){
+  if (tintCache.has(i)) return tintCache.get(i);
+  const L = LAYERS[i], t = document.createElement('canvas');
+  t.width = L[2] + 4; t.height = L[3] + 4;
+  const x = t.getContext('2d');
+  for (const [dx, dy] of [[0,0],[1,0],[2,0],[0,1],[0,2],[1,1],[3,2],[2,3],[4,2],[2,4],[2,1],[1,2],[3,1],[1,3],[3,3]])
+    x.drawImage(atlas, L[0], L[1], L[2], L[3], dx, dy, L[2], L[3]);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = 'rgba(63,242,224,0.95)'; x.fillRect(0, 0, t.width, t.height);
+  tintCache.set(i, t); return t;
+}
+
+function drawFloor(c2, Lo, yaw){
+  const { cx, cy, scale, sq } = Lo;
+  c2.save();
+  c2.setTransform(1,0,0,1,0,0);
+  c2.translate(cx, cy); c2.scale(1, sq);
+  const R = FOOT_R * scale;
+  let g = c2.createRadialGradient(0, 0, R*0.2, 0, 0, R*1.05);
+  g.addColorStop(0, 'rgba(58,70,112,0.55)'); g.addColorStop(0.85, 'rgba(30,40,66,0.55)'); g.addColorStop(1, 'rgba(30,40,66,0)');
+  c2.fillStyle = g; c2.beginPath(); c2.arc(0, 0, R*1.05, 0, Math.PI*2); c2.fill();
+  c2.lineWidth = Math.max(1, scale*1.2) / Math.max(sq, .2);
+  c2.strokeStyle = 'rgba(243,154,43,0.55)'; c2.beginPath(); c2.arc(0, 0, R, 0, Math.PI*2); c2.stroke();
+  c2.strokeStyle = 'rgba(139,150,173,0.25)';
+  for (const k of [0.45, 0.72]){ c2.beginPath(); c2.arc(0, 0, R*k, 0, Math.PI*2); c2.stroke(); }
+  c2.rotate(yaw);
+  for (let i = 0; i < 72; i++){
+    const a = i / 72 * Math.PI * 2, big = i % 9 === 0;
+    const r0 = R * (big ? 0.9 : 0.95);
+    c2.strokeStyle = big ? 'rgba(243,154,43,0.85)' : 'rgba(139,150,173,0.45)';
+    c2.beginPath(); c2.moveTo(Math.cos(a)*r0, Math.sin(a)*r0); c2.lineTo(Math.cos(a)*R, Math.sin(a)*R); c2.stroke();
+  }
+  c2.fillStyle = 'rgba(63,242,224,0.9)';
+  c2.beginPath(); c2.moveTo(0, R*1.0); c2.lineTo(-R*0.05, R*0.9); c2.lineTo(R*0.05, R*0.9); c2.closePath(); c2.fill();
+  c2.restore();
+}
+
+// Ground shadow: every 8th slice projected onto the floor along a world-fixed light,
+// rendered at 1/6 resolution so upscaling gives the blur for free.
+function drawShadow(c2, Lo, yaw){
+  const k = 1 / 6;
+  const w = Math.ceil(W * k), h = Math.ceil(H * k);
+  if (shd.width !== w || shd.height !== h){ shd.width = w; shd.height = h; }
+  sctx.setTransform(1,0,0,1,0,0); sctx.globalCompositeOperation = 'source-over'; sctx.clearRect(0, 0, w, h);
+  const s = Lo.scale * k, [a, b, c, d] = mat(yaw, s, Lo.sq);
+  const lx = 0.55, ly = 0.30;
+  sctx.imageSmoothingEnabled = true;
+  for (let i = 0; i < N; i += 8){
+    const L = LAYERS[i]; if (!L) continue;
+    sctx.setTransform(a, b, c, d, Lo.cx * k + i*lx*s, Lo.cy * k + i*ly*s*Lo.sq);
+    sctx.drawImage(atlas, L[0], L[1], L[2], L[3], L[4], L[5], L[2], L[3]);
+  }
+  sctx.setTransform(1,0,0,1,0,0);
+  sctx.globalCompositeOperation = 'source-in';
+  sctx.fillStyle = '#02040a'; sctx.fillRect(0, 0, w, h);
+  c2.save(); c2.setTransform(1,0,0,1,0,0);
+  c2.globalAlpha = 0.5; c2.imageSmoothingEnabled = true; c2.imageSmoothingQuality = 'high';
+  c2.drawImage(shd, 0, 0, w / k, h / k);
+  c2.restore();
+}
+
+function fitScale(h, pitch, w){
+  const sq = Math.sin(pitch), up = Math.cos(pitch);
+  const byH = (h * 0.80) / (MODEL_H * up + FOOT_R * 2 * sq * 0.9);
+  return w ? Math.min(byH, (w * 0.92) / (FOOT_R * 2)) : byH;
+}
+
+// ---- main render
+function render(){
+  const pitch = S.pitch, ex = S.explode;
+  const up = Math.cos(pitch), sq = Math.sin(pitch);
+  const scale = fitScale(H, pitch, W) * S.zoom /
+    ((up * MODEL_H + Math.floor(N / BAND) * ex * BAND_GAP + 380 * sq) / (up * MODEL_H + 380 * sq));
+  const Lo = layout(W, H, pitch, scale, ex);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0, 0, W, H);
+  if (S.floor) drawFloor(ctx, Lo, S.yaw);
+  if (S.shadow) drawShadow(ctx, Lo, S.yaw);
+
+  // The stack is drawn into a buffer whose resolution keeps one layer ≈ 1 px
+  // (so no layer is repeated), then scaled to the screen. Dot mode uses 1/3.
+  let k = S.pixel ? 1 / 3 : Math.min(1, 1.15 / Math.max(1e-3, Lo.step));
+  k = Math.max(k, 0.25);
+  const bw = Math.ceil(W * k), bh = Math.ceil(H * k);
+  if (buf.width !== bw || buf.height !== bh){ buf.width = bw; buf.height = bh; }
+  bctx.setTransform(1,0,0,1,0,0); bctx.clearRect(0, 0, bw, bh);
+  const Lb = layout(bw, bh, pitch, scale * k, ex);
+  Lb.cx = Lo.cx * k; Lb.cy = Lo.cy * k;
+  drawSlices(bctx, Lb, S.yaw, { explode: ex, pixel: S.pixel, layer: S.layer });
+  ctx.imageSmoothingEnabled = !S.pixel; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(buf, 0, 0, bw / k, bh / k);
+
+  if (S.glow) drawGlow(ctx, Lo, S.yaw);
+  drawCompass();
+  const deg = ((S.yaw * 180 / Math.PI) % 360 + 360) % 360;
+  $('readout').innerHTML = `HEADING <b>${deg.toFixed(1).padStart(5,'0')}°</b>　PITCH <b>${(pitch*180/Math.PI).toFixed(0)}°</b><br>`+
+    `LAYERS <b>${N}</b>　SCALE <b>${scale.toFixed(2)}</b> px/vox`;
+}
+
+function drawCompass(){
+  const c = $('compass').getContext('2d'), s = 172, r = 70;
+  c.clearRect(0, 0, s, s); c.save(); c.translate(s/2, s/2);
+  c.strokeStyle = 'rgba(139,150,173,.5)'; c.lineWidth = 2;
+  c.beginPath(); c.arc(0, 0, r, 0, Math.PI*2); c.stroke();
+  c.font = '600 18px system-ui'; c.fillStyle = '#8b96ad'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('CAM', 0, 0);
+  c.rotate(S.yaw);
+  c.fillStyle = '#3ff2e0';
+  c.beginPath(); c.moveTo(0, r - 4); c.lineTo(-12, r - 26); c.lineTo(12, r - 26); c.closePath(); c.fill();
+  c.fillStyle = '#f39a2b';
+  c.fillRect(-3, -r + 6, 6, 16);
+  c.restore();
+}
+
+// ---- 8 direction thumbnails
+const DIRS = ['正面','右前','右','右後','背面','左後','左','左前'];
+function buildDirs(){
+  const box = $('dirs'); box.innerHTML = '';
+  for (let k = 0; k < 8; k++){
+    const wrap = document.createElement('div');
+    const c = document.createElement('canvas'); c.width = 150; c.height = 200;
+    const x = c.getContext('2d');
+    const yaw = -k * Math.PI / 4, p = 22 * Math.PI / 180;
+    const Lo = layout(150, 200, p, fitScale(200, p) * 1.05, 0, -4);
+    drawSlices(x, Lo, yaw, { explode: 0, pixel: false, layer: -1 });
+    c.onclick = () => { S.auto = false; setTog('tAuto', false); animTo(yaw); };
+    const lab = document.createElement('div'); lab.textContent = DIRS[k];
+    wrap.append(c, lab); box.append(wrap);
+  }
+}
+let anim = null;
+function animTo(target){
+  const two = Math.PI*2; let d = ((target - S.yaw) % two + two + Math.PI) % two - Math.PI;
+  anim = { from: S.yaw, to: S.yaw + d, t: 0 };
+}
+
+// ---- slice preview
+function drawSlicePreview(){
+  const c = $('slice'), x = c.getContext('2d');
+  x.clearRect(0, 0, c.width, c.height);
+  const i = S.layer >= 0 ? S.layer : Math.round(N * 0.62);
+  const L = LAYERS[i]; if (!L) return;
+  x.imageSmoothingEnabled = false;
+  // place relative to pivot (168,130) of the original grid
+  x.drawImage(atlas, L[0], L[1], L[2], L[3], 168 + L[4], 130 + L[5], L[2], L[3]);
+  x.fillStyle = 'rgba(63,242,224,.9)'; x.fillRect(166, 128, 4, 4);
+  x.font = '11px system-ui'; x.fillStyle = '#8b96ad';
+  x.fillText(`z = ${i}  (${(i / N * 18.4).toFixed(2)} m)`, 8, 16);
+  x.fillText('FRONT ↑', 8, 248);
+}
+
+// ---- input
+const P = new Map(); let lastX = 0, lastY = 0, lastT = 0, pinch0 = 0, zoom0 = 1;
+stage.addEventListener('pointerdown', e => {
+  stage.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  stage.classList.add('drag'); lastX = e.clientX; lastY = e.clientY; lastT = performance.now(); S.vyaw = 0; anim = null;
+  if (P.size === 2){ const [a, b] = [...P.values()]; pinch0 = Math.hypot(a.x-b.x, a.y-b.y); zoom0 = S.zoom; }
+});
+stage.addEventListener('pointermove', e => {
+  if (!P.has(e.pointerId)) return;
+  P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (P.size === 2){
+    const [a, b] = [...P.values()]; const d = Math.hypot(a.x-b.x, a.y-b.y);
+    setZoom(zoom0 * d / pinch0); return;
+  }
+  const now = performance.now(), dx = e.clientX - lastX, dy = e.clientY - lastY;
+  S.yaw -= dx * 0.0095;
+  setPitch(S.pitch + dy * 0.006);
+  const dt = Math.max(1, now - lastT); S.vyaw = -dx * 0.0095 / dt * 1000 * 0.9;
+  lastX = e.clientX; lastY = e.clientY; lastT = now;
+});
+const endPtr = e => { P.delete(e.pointerId); if (!P.size) stage.classList.remove('drag'); };
+stage.addEventListener('pointerup', endPtr); stage.addEventListener('pointercancel', endPtr);
+stage.addEventListener('wheel', e => { e.preventDefault(); setZoom(S.zoom * Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowLeft'){ animTo(S.yaw + Math.PI/4); }
+  else if (e.key === 'ArrowRight'){ animTo(S.yaw - Math.PI/4); }
+  else if (e.key === 'ArrowUp'){ setPitch(S.pitch + 0.08); }
+  else if (e.key === 'ArrowDown'){ setPitch(S.pitch - 0.08); }
+  else if (e.key === ' '){ S.auto = !S.auto; setTog('tAuto', S.auto); }
+  else return;
+  e.preventDefault();
+});
+
+function setPitch(p){ S.pitch = Math.min(65*Math.PI/180, Math.max(12*Math.PI/180, p)); $('pitch').value = Math.round(S.pitch*180/Math.PI); $('pitchO').textContent = $('pitch').value + '°'; }
+function setZoom(z){ S.zoom = Math.min(3, Math.max(0.4, z)); $('zoom').value = Math.round(S.zoom*100); $('zoomO').textContent = (S.zoom).toFixed(2) + '×'; }
+$('pitch').oninput = e => setPitch(+e.target.value * Math.PI / 180);
+$('zoom').oninput = e => setZoom(+e.target.value / 100);
+$('spin').oninput = e => { S.spin = +e.target.value; $('spinO').textContent = S.spin + '°/s'; };
+$('explode').oninput = e => { S.explode = +e.target.value / 100; $('explodeO').textContent = e.target.value + '%'; };
+$('layer').oninput = e => { S.layer = +e.target.value; $('layerO').textContent = S.layer < 0 ? '—' : S.layer; drawSlicePreview(); };
+function setTog(id, on){ $(id).classList.toggle('on', on); }
+const togs = { tAuto: 'auto', tShadow: 'shadow', tFloor: 'floor', tPixel: 'pixel', tLight: 'glow' };
+for (const [id, key] of Object.entries(togs)) $(id).onclick = () => { S[key] = !S[key]; setTog(id, S[key]); };
+
+// ---- loop
+let prev = performance.now();
+function tick(now){
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now; perfNow = now;
+  if (anim){
+    anim.t = Math.min(1, anim.t + dt / 0.45);
+    const e = 1 - Math.pow(1 - anim.t, 3);
+    S.yaw = anim.from + (anim.to - anim.from) * e;
+    if (anim.t >= 1) anim = null;
+  } else if (!P.size){
+    if (Math.abs(S.vyaw) > 0.01){ S.yaw += S.vyaw * dt; S.vyaw *= Math.pow(0.04, dt); }
+    else if (S.auto) S.yaw += S.spin * Math.PI / 180 * dt;
+  }
+  render();
+  requestAnimationFrame(tick);
+}
+
+atlas.onload = () => {
+  $('loading').remove();
+  resize(); window.addEventListener('resize', resize);
+  setPitch(S.pitch); setZoom(S.zoom); $('spinO').textContent = S.spin + '°/s'; $('explodeO').textContent = '0%'; $('layerO').textContent = '—';
+  buildDirs(); drawSlicePreview();
+  $('stats').innerHTML = `スライス数 <b>${N}</b> 枚 / グリッド <b>335 × 256 × ${N}</b> voxel<br>アトラス <b>${atlas.naturalWidth} × ${atlas.naturalHeight}</b> px`;
+  requestAnimationFrame(tick);
+};
+atlas.src = 'atlas.webp';
+})();
+</script>
+</body>
+</html>
