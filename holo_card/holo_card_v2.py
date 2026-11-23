@@ -130,14 +130,6 @@ def make_plate(TW, TH, name, main_c, gold):
     gimg.putalpha(tmask)
     img.alpha_composite(gimg)
 
-    # 右側：レアリティマーク
-    f2 = ImageFont.truetype(FONT, int(ph * 0.40))
-    d.text((x1 - int(ph * 0.55), ty), "SAR", font=f2, anchor="rm", fill=gold_u8 + (255,),
-           stroke_width=int(SSP * 1.2), stroke_fill=(30, 26, 50, 255))
-    # 名前とSARの間に小さな菱形
-    cxm = x1 - int(ph * 2.25)
-    s = int(ph * 0.13)
-    d.polygon([(cxm, ty - s), (cxm + s, ty), (cxm, ty + s), (cxm - s, ty)], fill=gold_u8 + (255,))
 
     arr = np.asarray(img.resize((TW, TH), Image.LANCZOS), np.float32) / 255.0
     return arr
