@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>絵画の海 — Painted Sea in Code</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1b1a2a; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .caption {
+    position: fixed; left: 28px; bottom: 24px;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    color: rgba(255, 246, 230, .85); letter-spacing: .25em;
+    text-shadow: 0 1px 8px rgba(40, 20, 40, .5);
+    pointer-events: none; user-select: none;
+    animation: fade 4s ease 1s both;
+  }
+  .caption h1 { margin: 0; font-size: 22px; font-weight: 500; }
+  .caption p { margin: 6px 0 0; font-size: 11px; letter-spacing: .3em; opacity: .75; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .fallback { color: #fff; font-family: sans-serif; padding: 2em; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="caption">
+  <h1>夕凪の海</h1>
+  <p>PAINTED WITH CODE ONLY</p>
+</div>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 a;
+void main() { gl_Position = vec4(a, 0.0, 1.0); }
+</script>
+
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2  R;   // resolution
+uniform float T;   // time
+uniform float SX;  // sun x (follows pointer softly)
+
+const float H = 0.43;           // horizon height
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = m * p; a *= 0.5; }
+  return s;
+}
+
+vec2 sunPos() { return vec2(SX, H + 0.11 + 0.006 * sin(T * 0.2)); }
+
+/* ---------- sky ---------- */
+vec3 sky(vec2 p, bool withSun) {
+  float k = clamp((p.y - H) / (1.0 - H), 0.0, 1.0);
+  vec3 horizon = vec3(1.00, 0.74, 0.46);
+  vec3 mid     = vec3(0.95, 0.56, 0.55);
+  vec3 high    = vec3(0.56, 0.42, 0.62);
+  vec3 top     = vec3(0.20, 0.25, 0.50);
+  vec3 col = mix(horizon, mid, smoothstep(0.0, 0.30, k));
+  col = mix(col, high, smoothstep(0.22, 0.60, k));
+  col = mix(col, top, smoothstep(0.55, 1.05, k));
+
+  vec2 s = sunPos();
+  float d = length(p - s);
+  col += vec3(1.0, 0.62, 0.32) * exp(-d * 6.0) * 0.22;
+  col += vec3(1.0, 0.80, 0.50) * exp(-d * 20.0) * 0.18;
+  if (withSun) col = mix(col, vec3(1.0, 0.98, 0.88), smoothstep(0.050, 0.044, d));
+
+  // drifting clouds, stretched like palette-knife strokes
+  vec2 cp = vec2(p.x * 2.2 + T * 0.012, p.y * 8.5);
+  float c = fbm(cp + fbm(cp * 0.7 - T * 0.01) * 0.8);
+  float band = smoothstep(H + 0.03, H + 0.14, p.y) * (1.0 - smoothstep(0.85, 1.05, p.y));
+  float dens = smoothstep(0.48, 0.74, c) * band;
+  vec3 lit   = mix(vec3(1.0, 0.66, 0.52), vec3(0.62, 0.44, 0.66), k);
+  vec3 shade = mix(vec3(0.78, 0.42, 0.50), vec3(0.32, 0.28, 0.50), k);
+  float under = smoothstep(0.55, 0.85, fbm(cp + vec2(0.0, -0.35)));
+  vec3 cloud = mix(lit, shade, under * 0.8);
+  cloud += vec3(1.0, 0.72, 0.40) * exp(-d * 3.5) * 0.7;   // rim light near the sun
+  col = mix(col, cloud, dens * 0.9);
+
+  // distant island in haze
+  float isl = 0.030 * exp(-pow((p.x + 0.70) * 5.5, 2.0))
+            + 0.014 * exp(-pow((p.x + 0.50) * 9.0, 2.0))
+            + 0.004 * (noise(vec2(p.x * 30.0, 1.0)) - 0.5);
+  vec3 haze = mix(horizon, vec3(0.42, 0.32, 0.52), 0.65);
+  col = mix(col, haze, smoothstep(H + isl + 0.002, H + isl - 0.002, p.y) * step(H, p.y));
+  return col;
+}
+
+/* ---------- gulls ---------- */
+float gulls(vec2 p) {
+  float m = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float asp = R.x / R.y;
+    vec2 c = vec2(mod(T * (0.025 + fi * 0.008) + fi * 0.41, 1.0) * (asp + 0.4) - (asp + 0.4) * 0.5,
+                  H + 0.27 + 0.06 * fi + 0.02 * sin(T * 0.6 + fi * 2.0));
+    float s = 0.036 - fi * 0.008;
+    vec2 q = (p - c) / s;
+    float flap = sin(T * 4.5 + fi * 1.7);
+    float f = abs(q.x) * (0.25 + 0.45 * flap) - q.x * q.x * 0.35 * (0.6 - flap * 0.4);
+    float d = abs(q.y - f);
+    float w = 0.10 * (1.0 - abs(q.x)) + 0.03;
+    m = max(m, smoothstep(w, w * 0.4, d) * step(abs(q.x), 1.0));
+  }
+  return m;
+}
+
+/* ---------- sea ---------- */
+float waves(vec2 w) {
+  float t = T;
+  float s = 0.0;
+  s += sin(w.x * 1.1 + w.y * 2.2 - t * 1.0) * 0.45;
+  s += sin(-w.x * 1.6 + w.y * 3.3 - t * 1.4) * 0.28;
+  s += sin(w.x * 0.4 + w.y * 1.1 - t * 0.6) * 0.35;
+  s += (noise(w * vec2(1.8, 3.6) + vec2(0.0, -t * 0.55)) - 0.5) * 0.9;
+  s += (noise(w * vec2(4.5, 8.0) + vec2(t * 0.25, -t * 1.1)) - 0.5) * 0.35;
+  return s;
+}
+
+vec3 sea(vec2 p) {
+  float depth = H - p.y;
+  float z = 0.43 / max(depth, 0.0008);
+  vec2 w = vec2(p.x * z, z);
+  float h = waves(w);
+  float e = 0.06;
+  vec2 sl = vec2(waves(w + vec2(e, 0.0)) - h, waves(w + vec2(0.0, e)) - h) / e;
+
+  float fog = 1.0 - exp(-z * 0.06);
+  float near = 1.0 - fog;
+
+  vec3 deep = vec3(0.03, 0.16, 0.30);
+  vec3 mid  = vec3(0.10, 0.36, 0.50);
+  vec3 col = mix(deep, mid, clamp(0.5 + h * 0.35 + sl.y * 0.08, 0.0, 1.0));
+
+  // reflected sky, wobbled by the wave slope
+  vec2 rp = vec2(p.x - sl.x * 0.025 * near, H + depth * 0.75 + 0.004 + sl.y * 0.018 * near);
+  vec3 refl = sky(rp, true);
+  float fres = mix(0.12, 0.90, pow(fog, 0.75));
+  col = mix(col, refl, clamp(fres + sl.y * 0.06, 0.0, 1.0));
+
+  // golden path of the sun
+  vec2 s = sunPos();
+  float path = exp(-pow((p.x - s.x) / (0.02 + depth * 0.55), 2.0));
+  float spark = smoothstep(0.70, 0.95, noise(w * vec2(2.6, 6.0) + vec2(T * 0.3, -T * 0.9)) + sl.y * 0.05);
+  col += path * vec3(1.0, 0.80, 0.50) * (0.35 + spark * 1.3);
+
+  // foam on crests
+  float fn = noise(w * vec2(6.0, 10.0) + vec2(0.0, -T * 0.8));
+  float foam = smoothstep(0.58, 0.92, h * 0.55 + fn * 0.55) * near;
+  vec3 foamCol = mix(vec3(0.96, 0.90, 0.84), vec3(1.0, 0.85, 0.65), path);
+  col = mix(col, foamCol, foam * 0.75);
+
+  // haze toward the horizon
+  vec3 hz = sky(vec2(p.x, H + 0.006), false);
+  col = mix(col, hz, fog * 0.85);
+  return col;
+}
+
+vec3 scene(vec2 p) {
+  vec3 col = p.y > H ? sky(p, true) : sea(p);
+  col = mix(col, vec3(0.28, 0.20, 0.30), gulls(p) * 0.85);
+  return col;
+}
+
+/* ---------- painterly pass ---------- */
+void main() {
+  vec2 uv = gl_FragCoord.xy / R;
+  float asp = R.x / R.y;
+  vec2 p = vec2((uv.x - 0.5) * asp, uv.y);
+
+  float boil = floor(T * 5.0) * 1.37;              // hand-painted frame shimmer
+  float isSky = smoothstep(H - 0.005, H + 0.03, p.y);
+
+  // stroke direction: flat horizontal on the water, swirling in the sky
+  float angSea = (noise(p * vec2(3.0, 12.0)) - 0.5) * 0.35;
+  float angSky = (fbm(p * 2.2 + vec2(T * 0.01, 0.0)) - 0.5) * 2.6;
+  float ang = mix(angSea, angSky, isSky);
+  vec2 dir = vec2(cos(ang), sin(ang));
+  vec2 nrm = vec2(-dir.y, dir.x);
+  vec2 sp = vec2(dot(p, dir), dot(p, nrm));
+
+  float sc = mix(1.0, 0.7, isSky);
+  float n1 = noise(sp * vec2(14.0, 80.0) * sc + boil);
+  float n2 = noise(sp * vec2(14.0, 80.0) * sc + 17.3 + boil);
+  vec2 off = dir * (n1 - 0.5) * 0.022 + nrm * (n2 - 0.5) * 0.006;
+
+  // smear along the stroke like a loaded brush
+  float len = 0.004 + 0.006 * n2;
+  vec3 col = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    float o = (float(i) - 1.5) * len;
+    col += scene(p + off + dir * o);
+  }
+  col *= 0.25;
+
+  // bristle texture and paint thickness
+  float br = noise(sp * vec2(25.0, 520.0) + boil * 0.2);
+  col *= 0.93 + 0.11 * br;
+  float impasto = noise(sp * vec2(10.0, 60.0) + boil * 0.5);
+  col += (impasto - 0.5) * 0.05;
+
+  // gentle posterization, as if mixed on a palette
+  vec3 q = floor(col * 11.0 + n1) / 11.0;
+  col = mix(col, q, 0.3);
+
+  // canvas weave + grain
+  vec2 fc = gl_FragCoord.xy;
+  float weave = sin(fc.x * 1.25) * sin(fc.y * 1.25);
+  col += weave * 0.018 + (hash(fc + fract(T)) - 0.5) * 0.025;
+
+  // warm grade + vignette
+  col = pow(max(col, 0.0), vec3(0.95, 1.0, 1.05));
+  float lum = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(lum), col, 1.12);
+  vec2 v = uv - 0.5;
+  col *= 1.0 - dot(v, v) * 0.55;
+
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: false });
+  if (!gl) {
+    document.body.innerHTML = '<p class="fallback">このブラウザでは WebGL が使えません。</p>';
+    return;
+  }
+  const compile = (type, id) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, document.getElementById(id).textContent);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, 'vs'));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, 'fs'));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  const uR = gl.getUniformLocation(prog, 'R');
+  const uT = gl.getUniformLocation(prog, 'T');
+  const uS = gl.getUniformLocation(prog, 'SX');
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  // the sun drifts gently toward the pointer
+  let target = 0.22, sx = 0.22;
+  const move = (x) => {
+    const asp = innerWidth / innerHeight;
+    target = (x / innerWidth - 0.5) * asp * 0.8;
+  };
+  addEventListener('pointermove', e => { if (e.movementX || e.movementY) move(e.clientX); });
+  addEventListener('touchmove', e => move(e.touches[0].clientX), { passive: true });
+
+  const start = performance.now();
+  const frame = (now) => {
+    sx += (target - sx) * 0.02;
+    gl.uniform2f(uR, canvas.width, canvas.height);
+    gl.uniform1f(uT, (now - start) / 1000);
+    gl.uniform1f(uS, sx);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
