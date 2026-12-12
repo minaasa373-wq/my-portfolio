@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>夕凪の海 — 制作タイムラプス</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #2a2622; overflow: hidden; cursor: pointer; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  .hud, .title {
+    position: fixed; bottom: 24px; pointer-events: none; user-select: none;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", Georgia, serif;
+    color: rgba(255, 246, 230, .88); text-shadow: 0 1px 8px rgba(30, 20, 30, .55);
+    transition: opacity 1.2s ease;
+  }
+  .hud { right: 30px; text-align: right; }
+  .hud .stage { font-size: 12px; letter-spacing: .35em; opacity: .8; }
+  .hud .clock { font-size: 28px; letter-spacing: .1em; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .title { left: 30px; opacity: 0; }
+  .title h1 { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: .25em; }
+  .title p { margin: 6px 0 0; font-size: 11px; letter-spacing: .3em; opacity: .75; }
+  body.render .hud, body.render .title { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud" id="hud"><div class="stage" id="stage">下描き</div><div class="clock" id="clock">0:00:00</div></div>
+<div class="title" id="title"><h1>夕凪の海</h1><p>PAINTED WITH CODE ONLY ・ クリックでもう一度</p></div>
+
+<script id="vs" type="x-shader/x-vertex">
+attribute vec2 a;
+void main() { gl_Position = vec4(a, 0.0, 1.0); }
+</script>
+
+<script id="fs" type="x-shader/x-fragment">
+precision highp float;
+uniform vec2  R;    // resolution
+uniform float T;    // scene time (frozen while painting, runs once the painting comes alive)
+uniform float P;    // painting progress 0..1
+uniform float FR;   // frame seed (timelapse flicker)
+uniform vec3  SHD;  // painter's arm shadow: xy position, z strength
+
+const float H = 0.43;
+const float SX = 0.22;
+
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 5; i++) { s += a * noise(p); p = m * p; a *= 0.5; }
+  return s;
+}
+
+vec2 sunPos() { return vec2(SX, H + 0.11 + 0.006 * sin(T * 0.2)); }
+float cloudField(vec2 p) {
+  vec2 cp = vec2(p.x * 2.2 + T * 0.012, p.y * 8.5);
+  return fbm(cp + fbm(cp * 0.7 - T * 0.01) * 0.8);
+}
+float islandH(float x) {
+  return 0.030 * exp(-pow((x + 0.70) * 5.5, 2.0))
+       + 0.014 * exp(-pow((x + 0.50) * 9.0, 2.0))
+       + 0.004 * (noise(vec2(x * 30.0, 1.0)) - 0.5);
+}
+
+/* ================= the scene (same as the finished painting) ================= */
+vec3 sky(vec2 p, bool withSun) {
+  float k = clamp((p.y - H) / (1.0 - H), 0.0, 1.0);
+  vec3 horizon = vec3(1.00, 0.74, 0.46);
+  vec3 mid     = vec3(0.95, 0.56, 0.55);
+  vec3 high    = vec3(0.56, 0.42, 0.62);
+  vec3 top     = vec3(0.20, 0.25, 0.50);
+  vec3 col = mix(horizon, mid, smoothstep(0.0, 0.30, k));
+  col = mix(col, high, smoothstep(0.22, 0.60, k));
+  col = mix(col, top, smoothstep(0.55, 1.05, k));
+
+  vec2 s = sunPos();
+  float d = length(p - s);
+  col += vec3(1.0, 0.62, 0.32) * exp(-d * 6.0) * 0.22;
+  col += vec3(1.0, 0.80, 0.50) * exp(-d * 20.0) * 0.18;
+  if (withSun) col = mix(col, vec3(1.0, 0.98, 0.88), smoothstep(0.050, 0.044, d));
+
+  vec2 cp = vec2(p.x * 2.2 + T * 0.012, p.y * 8.5);
+  float c = cloudField(p);
+  float band = smoothstep(H + 0.03, H + 0.14, p.y) * (1.0 - smoothstep(0.85, 1.05, p.y));
+  float dens = smoothstep(0.48, 0.74, c) * band;
+  vec3 lit   = mix(vec3(1.0, 0.66, 0.52), vec3(0.62, 0.44, 0.66), k);
+  vec3 shade = mix(vec3(0.78, 0.42, 0.50), vec3(0.32, 0.28, 0.50), k);
+  float under = smoothstep(0.55, 0.85, fbm(cp + vec2(0.0, -0.35)));
+  vec3 cloud = mix(lit, shade, under * 0.8);
+  cloud += vec3(1.0, 0.72, 0.40) * exp(-d * 3.5) * 0.7;
+  col = mix(col, cloud, dens * 0.9);
+
+  float isl = islandH(p.x);
+  vec3 haze = mix(horizon, vec3(0.42, 0.32, 0.52), 0.65);
+  col = mix(col, haze, smoothstep(H + isl + 0.002, H + isl - 0.002, p.y) * step(H, p.y));
+  return col;
+}
+
+float gulls(vec2 p) {
+  float m = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float asp = R.x / R.y;
+    vec2 c = vec2(mod(T * (0.025 + fi * 0.008) + fi * 0.41, 1.0) * (asp + 0.4) - (asp + 0.4) * 0.5,
+                  H + 0.27 + 0.06 * fi + 0.02 * sin(T * 0.6 + fi * 2.0));
+    float s = 0.036 - fi * 0.008;
+    vec2 q = (p - c) / s;
+    float flap = sin(T * 4.5 + fi * 1.7);
+    float f = abs(q.x) * (0.25 + 0.45 * flap) - q.x * q.x * 0.35 * (0.6 - flap * 0.4);
+    float d = abs(q.y - f);
+    float w = 0.10 * (1.0 - abs(q.x)) + 0.03;
+    m = max(m, smoothstep(w, w * 0.4, d) * step(abs(q.x), 1.0));
+  }
+  return m;
+}
+
+float waves(vec2 w) {
+  float t = T;
+  float s = 0.0;
+  s += sin(w.x * 1.1 + w.y * 2.2 - t * 1.0) * 0.45;
+  s += sin(-w.x * 1.6 + w.y * 3.3 - t * 1.4) * 0.28;
+  s += sin(w.x * 0.4 + w.y * 1.1 - t * 0.6) * 0.35;
+  s += (noise(w * vec2(1.8, 3.6) + vec2(0.0, -t * 0.55)) - 0.5) * 0.9;
+  s += (noise(w * vec2(4.5, 8.0) + vec2(t * 0.25, -t * 1.1)) - 0.5) * 0.35;
+  return s;
+}
+
+vec3 sea(vec2 p) {
+  float depth = H - p.y;
+  float z = 0.43 / max(depth, 0.0008);
+  vec2 w = vec2(p.x * z, z);
+  float h = waves(w);
+  float e = 0.06;
+  vec2 sl = vec2(waves(w + vec2(e, 0.0)) - h, waves(w + vec2(0.0, e)) - h) / e;
+  float fog = 1.0 - exp(-z * 0.06);
+  float near = 1.0 - fog;
+  vec3 deep = vec3(0.03, 0.16, 0.30);
+  vec3 mid  = vec3(0.10, 0.36, 0.50);
+  vec3 col = mix(deep, mid, clamp(0.5 + h * 0.35 + sl.y * 0.08, 0.0, 1.0));
+  vec2 rp = vec2(p.x - sl.x * 0.025 * near, H + depth * 0.75 + 0.004 + sl.y * 0.018 * near);
+  vec3 refl = sky(rp, true);
+  float fres = mix(0.12, 0.90, pow(fog, 0.75));
+  col = mix(col, refl, clamp(fres + sl.y * 0.06, 0.0, 1.0));
+  vec2 s = sunPos();
+  float path = exp(-pow((p.x - s.x) / (0.02 + depth * 0.55), 2.0));
+  float spark = smoothstep(0.70, 0.95, noise(w * vec2(2.6, 6.0) + vec2(T * 0.3, -T * 0.9)) + sl.y * 0.05);
+  col += path * vec3(1.0, 0.80, 0.50) * (0.35 + spark * 1.3);
+  float fn = noise(w * vec2(6.0, 10.0) + vec2(0.0, -T * 0.8));
+  float foam = smoothstep(0.58, 0.92, h * 0.55 + fn * 0.55) * near;
+  vec3 foamCol = mix(vec3(0.96, 0.90, 0.84), vec3(1.0, 0.85, 0.65), path);
+  col = mix(col, foamCol, foam * 0.75);
+  vec3 hz = sky(vec2(p.x, H + 0.006), false);
+  col = mix(col, hz, fog * 0.85);
+  return col;
+}
+
+vec3 scene(vec2 p) {
+  vec3 col = p.y > H ? sky(p, true) : sea(p);
+  col = mix(col, vec3(0.28, 0.20, 0.30), gulls(p) * 0.85);
+  return col;
+}
+
+/* ================= painting process ================= */
+float lum(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+// the order a painter works in: sky from the top down, then the sea from the horizon down
+float regionOrder(vec2 c) {
+  return c.y > H ? (1.0 - c.y) / (1.0 - H) * 0.5 : 0.5 + (H - c.y) / H * 0.5;
+}
+
+// one layer of brush strokes laid along the stroke field.
+// returns coverage; cpos = centre of the stroke (for flat block-in colour)
+float strokeGrid(vec2 p, vec2 sp, vec2 dir, vec2 nrm, vec2 size, float seed,
+                 float t0, float t1, float jitter, float dur, out vec2 cpos, out float ordOut) {
+  vec2 q = sp + vec2(0.0, (noise(sp * 40.0 / size.y * 0.02 + seed) - 0.5) * size.y * 0.45);
+  vec2 g = q / size;
+  float row = floor(g.y);
+  g.x += hash(vec2(row, seed));
+  vec2 id = floor(g);
+  vec2 f = fract(g);
+  float r = hash(id + seed * 1.31);
+  cpos = p + dir * ((0.5 - f.x) * size.x) + nrm * ((0.5 - f.y) * size.y);
+  float ord = clamp(mix(regionOrder(cpos), r, jitter), 0.0, 1.0);
+  ordOut = ord;
+  float st = mix(t0, t1 - dur, ord);
+  float prog = clamp((P - st) / dur, 0.0, 1.0);
+  // the brush travels along the stroke
+  float head = smoothstep(prog * 1.2, prog * 1.2 - 0.1, f.x);
+  // soft, ragged sides
+  float m = 0.05 + 0.30 * pow(abs(f.x - 0.5) * 2.0, 4.0);       // rounded ends
+  float side = smoothstep(m - 0.05, m + 0.05, f.y) * smoothstep(1.0 - m + 0.05, 1.0 - m - 0.05, f.y);
+  // dry-brush breakup near the tail of each stroke
+  float br = noise(vec2(f.x * 5.0, f.y * 22.0) + r * 13.0);
+  float dry = 1.0 - smoothstep(0.65, 1.0, f.x) * step(br, 0.45);
+  return clamp(head * side * dry * 1.5, 0.0, 1.0);
+}
+
+float pencil(vec2 p, float d, float w) {
+  return smoothstep(w, w * 0.2, d) * (0.55 + 0.45 * noise(p * 500.0));
+}
+
+float sketch(vec2 p) {
+  float asp = R.x / R.y;
+  float w = 0.0016;
+  float s = 0.0;
+  // horizon, drawn left to right
+  float pr = clamp((P - 0.030) / 0.035, 0.0, 1.0);
+  float hy = H + (noise(vec2(p.x * 6.0, 3.0)) - 0.5) * 0.003;
+  s = max(s, pencil(p, abs(p.y - hy), w) * step(p.x, -asp * 0.5 + pr * asp));
+  // island outline
+  pr = clamp((P - 0.065) / 0.025, 0.0, 1.0);
+  float ih = islandH(p.x);
+  s = max(s, pencil(p, abs(p.y - H - ih), w) * step(0.003, ih) * step(p.x, -1.0 + pr * 0.8));
+  // the sun, a quick circle
+  pr = clamp((P - 0.090) / 0.020, 0.0, 1.0);
+  vec2 sv = p - sunPos();
+  float ang = fract(atan(sv.y, sv.x) / 6.2832 + 0.25);
+  s = max(s, pencil(p, abs(length(sv) - 0.047), w) * step(ang, pr));
+  // cloud contours, swept across
+  pr = clamp((P - 0.110) / 0.050, 0.0, 1.0);
+  float c = cloudField(p);
+  float band = smoothstep(H + 0.05, H + 0.16, p.y) * (1.0 - smoothstep(0.82, 0.98, p.y));
+  s = max(s, pencil(p, abs(c - 0.58) * 0.12, w * 0.9) * band * step(p.x, -asp * 0.5 + pr * asp) * 0.8);
+  // loose hatching on the water
+  pr = clamp((P - 0.150) / 0.035, 0.0, 1.0);
+  float ly = p.y * 26.0;
+  float hatch = pencil(p, abs(fract(ly) - 0.5) / 26.0, w * 0.8)
+              * step(0.62, noise(vec2(p.x * 5.0, floor(ly) * 3.1)))
+              * step(p.y, H - 0.02) * step(H - (H * pr), p.y);
+  s = max(s, hatch * 0.7);
+  return s;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / R;
+  float asp = R.x / R.y;
+  vec2 p = vec2((uv.x - 0.5) * asp, uv.y);
+  vec2 fc = gl_FragCoord.xy;
+
+  float boil = floor(T * 5.0) * 1.37;
+  float isSky = smoothstep(H - 0.005, H + 0.03, p.y);
+  float angSea = (noise(p * vec2(3.0, 12.0)) - 0.5) * 0.35;
+  float angSky = (fbm(p * 2.2) - 0.5) * 2.6;
+  float ang = mix(angSea, angSky, isSky);
+  vec2 dir = vec2(cos(ang), sin(ang));
+  vec2 nrm = vec2(-dir.y, dir.x);
+  vec2 sp = vec2(dot(p, dir), dot(p, nrm));
+
+  // ---- the finished painting (identical to painterly_sea.html) ----
+  float sc = mix(1.0, 0.7, isSky);
+  float n1 = noise(sp * vec2(14.0, 80.0) * sc + boil);
+  float n2 = noise(sp * vec2(14.0, 80.0) * sc + 17.3 + boil);
+  vec2 off = dir * (n1 - 0.5) * 0.022 + nrm * (n2 - 0.5) * 0.006;
+  float len = 0.004 + 0.006 * n2;
+  vec3 F = vec3(0.0);
+  for (int i = 0; i < 4; i++) F += scene(p + off + dir * ((float(i) - 1.5) * len));
+  F *= 0.25;
+  F *= 0.93 + 0.11 * noise(sp * vec2(25.0, 520.0) + boil * 0.2);
+  F += (noise(sp * vec2(10.0, 60.0) + boil * 0.5) - 0.5) * 0.05;
+  F = mix(F, floor(F * 11.0 + n1) / 11.0, 0.3);
+
+  vec3 col;
+  if (P >= 1.0) {
+    col = F;
+  } else {
+    // ---- blank canvas ----
+    col = vec3(0.93, 0.90, 0.84) * (0.97 + 0.05 * noise(p * 6.0));
+
+    // ---- pencil sketch ----
+    col = mix(col, vec3(0.30, 0.29, 0.30), sketch(p) * 0.75);
+
+    // ---- block-in with a big flat brush (two staggered rows of strokes) ----
+    vec2 c1, c2; float o1, o2;
+    float u1 = strokeGrid(p, sp, dir, nrm, vec2(0.17, 0.050), 3.0, 0.18, 0.50, 0.35, 0.05, c1, o1);
+    float u2 = strokeGrid(p, sp + vec2(0.07, 0.025), dir, nrm, vec2(0.17, 0.050), 9.0, 0.18, 0.50, 0.35, 0.05, c2, o2);
+    // anything still bare once the block-in is over gets scrubbed in
+    float fillIn = smoothstep(0.0, 0.06, P - mix(0.30, 0.52, regionOrder(p)));
+    vec3 U1 = scene(c1), U2 = scene(c2);
+    // underpainting is flatter and a touch duller than the final colours
+    U1 = mix(vec3(lum(U1)), U1, 0.85) * 0.94 + 0.02;
+    U2 = mix(vec3(lum(U2)), U2, 0.85) * 0.94 + 0.02;
+    col = mix(col, mix(U1, U2, 0.5), fillIn);            // thin scrubbed-in base first
+    col = mix(col, U1, u1 * 0.92);
+    col = mix(col, U2, u2 * 0.92 * step(o1, o2 + 0.02));
+    col = mix(col, U1, u1 * 0.92 * step(o2 + 0.02, o1) * 0.6);
+
+    // ---- detail painting with a smaller brush; lights held back ----
+    float hl = smoothstep(0.72, 0.92, lum(F));
+    vec3 mids = mix(F, F * 0.80 + vec3(0.04, 0.03, 0.05), hl);
+    vec2 cd; float od;
+    float d1 = strokeGrid(p, sp, dir, nrm, vec2(0.060, 0.016), 21.0, 0.47, 0.86, 0.45, 0.035, cd, od);
+    float d2 = strokeGrid(p, sp + vec2(0.02, 0.008), dir, nrm, vec2(0.060, 0.016), 27.0, 0.47, 0.86, 0.45, 0.035, cd, od);
+    col = mix(col, mids, max(d1, d2));
+
+    // ---- final lights: sun, glitter, foam, gulls ----
+    float h1 = strokeGrid(p, sp, dir, nrm, vec2(0.030, 0.008), 41.0, 0.84, 0.97, 0.7, 0.025, cd, od);
+    float h2 = strokeGrid(p, sp + vec2(0.01, 0.004), dir, nrm, vec2(0.030, 0.008), 47.0, 0.84, 0.97, 0.7, 0.025, cd, od);
+    col = mix(col, F, max(h1, h2) * max(hl, smoothstep(0.84, 0.97, P)));
+    col = mix(col, F, smoothstep(0.965, 0.995, P));
+
+    // wet paint sheen on fresh strokes
+    col += vec3(0.03) * max(d1, d2) * (1.0 - smoothstep(0.86, 0.95, P)) * noise(sp * vec2(30.0, 200.0));
+
+    // painter's arm shadow and the light drifting between timelapse frames
+    vec2 a0 = SHD.xy, a1 = SHD.xy + vec2(0.7, -0.55);
+    vec2 pa = p - a0, ba = a1 - a0;
+    float hh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+    float dArm = length(pa - ba * hh);
+    col *= 1.0 - 0.16 * SHD.z * exp(-dArm * dArm * 140.0);
+    col *= 1.0 + (hash(vec2(FR, 1.7)) - 0.5) * 0.04;
+  }
+
+  // canvas weave, grain, grade, vignette
+  float weave = sin(fc.x * 1.25) * sin(fc.y * 1.25);
+  col += weave * 0.018 + (hash(fc + fract(T + FR)) - 0.5) * 0.025;
+  col = pow(max(col, 0.0), vec3(0.95, 1.0, 1.05));
+  float l = lum(col);
+  col = mix(vec3(l), col, 1.12);
+  vec2 v = uv - 0.5;
+  col *= 1.0 - dot(v, v) * 0.55;
+  gl_FragColor = vec4(col, 1.0);
+}
+</script>
+
+<script>
+(() => {
+  const RENDER = location.hash.startsWith('#render');
+  if (RENDER) document.body.classList.add('render');
+  const canvas = document.getElementById('c');
+  const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: RENDER });
+  if (!gl) { document.body.innerHTML = '<p style="color:#fff;padding:2em">このブラウザでは WebGL が使えません。</p>'; return; }
+
+  const compile = (type, id) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, document.getElementById(id).textContent);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, 'vs'));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, 'fs'));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'a');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = n => gl.getUniformLocation(prog, n);
+  const uR = U('R'), uT = U('T'), uP = U('P'), uFR = U('FR'), uSHD = U('SHD');
+
+  const PAINT_SECONDS = 18;     // length of the painting part
+  const FROZEN_T = 8.0;         // the moment the painting depicts
+
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const vnoise = x => { const i = Math.floor(x), f = x - i, h = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }; const u = f * f * (3 - 2 * f); return h(i) * (1 - u) + h(i + 1) * u; };
+
+  // progress is eased: a slow start on the sketch, steady painting, a careful finish
+  const progressAt = s => {
+    const x = Math.min(1, s / PAINT_SECONDS);
+    return x < 1 ? x * 0.7 + x * x * (3 - 2 * x) * 0.3 : 1;
+  };
+
+  // where the painter is working (follows the painting order) -> arm shadow
+  const H = 0.43;
+  const activeY = P => {
+    let o;
+    if (P < 0.18) o = smooth(0.03, 0.18, P);
+    else if (P < 0.5) o = (P - 0.18) / 0.32;
+    else if (P < 0.86) o = (P - 0.47) / 0.39;
+    else o = 0.6;
+    o = Math.min(1, Math.max(0, o));
+    return o < 0.5 ? 1 - o * 2 * (1 - H) : H - (o - 0.5) * 2 * H;
+  };
+
+  const stageName = P => P < 0.03 ? 'キャンバス' : P < 0.18 ? '下描き' : P < 0.48 ? '下塗り' : P < 0.85 ? '描き込み' : P < 1 ? '仕上げ' : '完成';
+  const clockText = P => {
+    const secs = Math.floor(Math.min(P, 1) * 6.5 * 3600);   // about six and a half hours of work
+    const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, s = secs % 60;
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const draw = (sec, frameIdx) => {
+    const P = progressAt(sec);
+    const alive = Math.max(0, sec - PAINT_SECONDS);
+    const asp = canvas.width / canvas.height;
+    const y = activeY(P);
+    const x = (vnoise(sec * 1.7) - 0.5) * asp * 0.9;
+    const shade = P > 0.02 && P < 0.97 ? 0.55 + 0.45 * vnoise(sec * 2.3 + 9) : 0;
+    gl.uniform2f(uR, canvas.width, canvas.height);
+    gl.uniform1f(uT, FROZEN_T + alive);
+    gl.uniform1f(uP, P);
+    gl.uniform1f(uFR, frameIdx % 97);
+    gl.uniform3f(uSHD, x, y, shade);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return P;
+  };
+
+  if (RENDER) {
+    const [, w = '1280', h = '720'] = location.hash.split(/[=x]/);
+    canvas.width = +w; canvas.height = +h;
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const out = document.createElement('canvas');
+    out.width = canvas.width; out.height = canvas.height;
+    const ctx = out.getContext('2d');
+    window.renderFrame = (f, fps) => {
+      const sec = f / fps;
+      const P = draw(sec, f);
+      ctx.drawImage(canvas, 0, 0);
+      const s = out.height / 720;
+      const serif = '"Noto Serif JP", "IPAPMincho", "IPAGothic", serif';
+      ctx.save();
+      ctx.shadowColor = 'rgba(30,20,30,0.6)'; ctx.shadowBlur = 10 * s;
+      const hudA = 1 - smooth(PAINT_SECONDS, PAINT_SECONDS + 1.5, sec);
+      if (hudA > 0) {
+        ctx.globalAlpha = hudA;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = 'rgba(255,246,230,0.8)';
+        ctx.font = `${13 * s}px ${serif}`;
+        ctx.fillText(stageName(P).split('').join(' '), out.width - 34 * s, out.height - 66 * s);
+        ctx.fillStyle = 'rgba(255,246,230,0.9)';
+        ctx.font = `${30 * s}px "DejaVu Serif", Georgia, serif`;
+        ctx.fillText(clockText(P), out.width - 34 * s, out.height - 30 * s);
+      }
+      const tA = smooth(PAINT_SECONDS + 1.0, PAINT_SECONDS + 3.0, sec);
+      if (tA > 0) {
+        ctx.globalAlpha = tA;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(255,246,230,0.92)';
+        ctx.font = `${24 * s}px ${serif}`;
+        ctx.fillText('夕 凪 の 海', 34 * s, out.height - 52 * s);
+        ctx.fillStyle = 'rgba(255,246,230,0.7)';
+        ctx.font = `${11 * s}px "DejaVu Serif", Georgia, serif`;
+        ctx.fillText('P A I N T E D   W I T H   C O D E   O N L Y', 34 * s, out.height - 30 * s);
+      }
+      ctx.restore();
+      return out.toDataURL('image/jpeg', 0.95);
+    };
+    window.ready = true;
+    return;
+  }
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  };
+  addEventListener('resize', resize);
+  resize();
+
+  const stageEl = document.getElementById('stage'), clockEl = document.getElementById('clock');
+  const hud = document.getElementById('hud'), title = document.getElementById('title');
+  let start = performance.now(), n = 0;
+  addEventListener('click', () => { start = performance.now(); });
+  const frame = now => {
+    const sec = (now - start) / 1000;
+    const P = draw(sec, n++);
+    stageEl.textContent = stageName(P);
+    clockEl.textContent = clockText(P);
+    hud.style.opacity = P < 1 ? 1 : 0;
+    title.style.opacity = sec > PAINT_SECONDS + 1 ? 1 : 0;
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
