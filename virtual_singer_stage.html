@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ステラ・ライブ — Original Virtual Singer</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07051a; overflow: hidden; }
+  svg { display: block; width: 100vw; height: 100vh; }
+
+  /* --- motion --- */
+  .halo    { transform-origin: 800px 400px; animation: spin 40s linear infinite; }
+  .halo2   { transform-origin: 800px 400px; animation: spin 60s linear infinite reverse; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .beam { transform-box: view-box; animation: sway 7s ease-in-out infinite alternate; }
+  .beam.b1 { transform-origin: 250px -40px; }
+  .beam.b2 { transform-origin: 1350px -40px; animation-delay: -3s; }
+  .beam.b3 { transform-origin: 560px -40px; animation-duration: 9s; animation-delay: -5s; }
+  .beam.b4 { transform-origin: 1040px -40px; animation-duration: 8s; animation-delay: -1s; }
+  @keyframes sway { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+  .beam { animation-name: sway, pulse; animation-duration: 7s, 3.3s; animation-direction: alternate, alternate; animation-iteration-count: infinite, infinite; }
+  @keyframes pulse { from { opacity: .55; } to { opacity: 1; } }
+
+  .singer { animation: breathe 3.2s ease-in-out infinite; transform-origin: 800px 1000px; }
+  @keyframes breathe { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-6px) rotate(-.6deg); } }
+
+  .braid { transform-origin: 905px 420px; animation: braid 3.2s ease-in-out infinite; }
+  @keyframes braid { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(3deg); } }
+
+  .mouth { transform-origin: 800px 424px; animation: sing 1.1s ease-in-out infinite; }
+  @keyframes sing { 0%, 100% { transform: scale(1, 1); } 30% { transform: scale(1.05, .55); } 60% { transform: scale(.95, 1.15); } }
+
+  .wave { transform-origin: 1110px 560px; animation: wave 2.4s ease-in-out infinite; }
+  @keyframes wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
+
+  .stick { transform-box: fill-box; transform-origin: 50% 100%; animation: stick 1.1s ease-in-out infinite alternate; }
+  @keyframes stick { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+
+  .note { animation: rise 6s linear infinite; opacity: 0; }
+  @keyframes rise {
+    0%   { transform: translate(0, 0) rotate(0); opacity: 0; }
+    15%  { opacity: 1; }
+    100% { transform: translate(var(--dx, 40px), -360px) rotate(var(--r, 20deg)); opacity: 0; }
+  }
+
+  .spark { animation: twinkle 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes twinkle { 0%, 100% { opacity: .15; transform: scale(.6); } 50% { opacity: 1; transform: scale(1.1); } }
+
+  .confetti { animation: fall linear infinite; }
+  @keyframes fall { from { transform: translateY(-80px) rotate(0); } to { transform: translateY(1100px) rotate(720deg); } }
+
+  .caption {
+    position: fixed; left: 28px; bottom: 22px; pointer-events: none;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+    color: rgba(255, 240, 250, .9); letter-spacing: .25em; text-shadow: 0 0 12px rgba(255, 120, 200, .6);
+  }
+  .caption h1 { margin: 0; font-size: 20px; font-weight: 500; }
+  .caption p { margin: 5px 0 0; font-size: 10px; letter-spacing: .35em; opacity: .75; }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#090622"/>
+      <stop offset=".55" stop-color="#22104a"/>
+      <stop offset="1" stop-color="#3a1452"/>
+    </linearGradient>
+    <radialGradient id="stageGlow" cx=".5" cy=".42" r=".55">
+      <stop offset="0" stop-color="#ff8fd0" stop-opacity=".55"/>
+      <stop offset=".45" stop-color="#7a5cff" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beamPink" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd2f0" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#ff6ec7" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3c4" stop-opacity=".85"/>
+      <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamViolet" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e0d6ff" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#8a6bff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- original character palette: lavender-to-coral hair, white & gold stage coat -->
+    <linearGradient id="hair" x1="0" y1="0" x2=".3" y2="1">
+      <stop offset="0" stop-color="#c9b8ff"/>
+      <stop offset=".55" stop-color="#e7a8f0"/>
+      <stop offset="1" stop-color="#ff9fb4"/>
+    </linearGradient>
+    <linearGradient id="hairDark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8d74e0"/>
+      <stop offset="1" stop-color="#d46d9c"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff1ea"/>
+      <stop offset="1" stop-color="#ffe0d6"/>
+    </linearGradient>
+    <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e4defa"/>
+    </linearGradient>
+    <linearGradient id="inner" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2466"/>
+      <stop offset="1" stop-color="#171338"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0b0"/>
+      <stop offset=".5" stop-color="#f3c34d"/>
+      <stop offset="1" stop-color="#c98a1e"/>
+    </linearGradient>
+    <radialGradient id="rim" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#ffb3e6" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffb3e6" stop-opacity=".5"/>
+    </radialGradient>
+
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="6" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="bigGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="soft"><feGaussianBlur stdDeviation="2.2"/></filter>
+    <filter id="rimLight" x="-10%" y="-10%" width="120%" height="120%">
+      <feMorphology operator="dilate" radius="3" in="SourceAlpha" result="d"/>
+      <feGaussianBlur stdDeviation="5" in="d" result="g"/>
+      <feFlood flood-color="#ff9ee0" flood-opacity=".75"/>
+      <feComposite in2="g" operator="in" result="c"/>
+      <feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <g id="noteA"><ellipse cx="0" cy="0" rx="13" ry="9.5" transform="rotate(-22)"/><rect x="9" y="-62" width="5" height="62"/><path d="M14 -62 q22 10 18 34 q-4 -16 -18 -18z"/></g>
+    <g id="noteB"><ellipse cx="0" cy="0" rx="12" ry="9" transform="rotate(-22)"/><ellipse cx="44" cy="-10" rx="12" ry="9" transform="rotate(-22 44 -10)"/><rect x="8" y="-62" width="5" height="62"/><rect x="52" y="-72" width="5" height="62"/><path d="M8 -62 L57 -72 L57 -60 L8 -50z"/></g>
+    <path id="star" d="M0 -10 L2.6 -2.6 L10 0 L2.6 2.6 L0 10 L-2.6 2.6 L-10 0 L-2.6 -2.6Z"/>
+  </defs>
+
+  <!-- ===== stage background ===== -->
+  <rect width="1600" height="1000" fill="url(#bg)"/>
+  <rect width="1600" height="1000" fill="url(#stageGlow)"/>
+
+  <!-- LED truss lights along the top -->
+  <g filter="url(#glow)">
+    <g fill="#fff4d6">
+      <circle cx="120" cy="40" r="7"/><circle cx="250" cy="40" r="7"/><circle cx="380" cy="40" r="7"/><circle cx="560" cy="40" r="7"/>
+      <circle cx="1040" cy="40" r="7"/><circle cx="1220" cy="40" r="7"/><circle cx="1350" cy="40" r="7"/><circle cx="1480" cy="40" r="7"/>
+    </g>
+  </g>
+  <rect x="0" y="30" width="1600" height="6" fill="#3b2f66" opacity=".8"/>
+
+  <!-- halo screen behind the singer -->
+  <g opacity=".9">
+    <circle cx="800" cy="400" r="330" fill="none" stroke="#ff9ee0" stroke-opacity=".18" stroke-width="40" filter="url(#bigGlow)"/>
+    <g class="halo">
+      <circle cx="800" cy="400" r="300" fill="none" stroke="#ffc2ec" stroke-width="3" stroke-dasharray="2 14" opacity=".8"/>
+      <circle cx="800" cy="400" r="345" fill="none" stroke="#b9a6ff" stroke-width="10" stroke-dasharray="60 30 8 30" opacity=".35"/>
+    </g>
+    <g class="halo2">
+      <circle cx="800" cy="400" r="270" fill="none" stroke="#fff3c4" stroke-width="2" stroke-dasharray="120 40" opacity=".6"/>
+      <circle cx="800" cy="400" r="390" fill="none" stroke="#ff9ee0" stroke-width="2" stroke-dasharray="4 10" opacity=".5"/>
+    </g>
+  </g>
+
+  <!-- spotlights -->
+  <g style="mix-blend-mode: screen">
+    <polygon class="beam b1" points="235,-40 265,-40 640,1000 160,1000" fill="url(#beamPink)" opacity=".42"/>
+    <polygon class="beam b2" points="1335,-40 1365,-40 1440,1000 960,1000" fill="url(#beamViolet)" opacity=".42"/>
+    <polygon class="beam b3" points="548,-40 572,-40 900,1000 560,1000" fill="url(#beamGold)" opacity=".3"/>
+    <polygon class="beam b4" points="1028,-40 1052,-40 1050,1000 720,1000" fill="url(#beamGold)" opacity=".28"/>
+  </g>
+
+  <!-- ===== the singer (original character "Stella") ===== -->
+  <g class="singer">
+    <g filter="url(#rimLight)">
+      <!-- back hair -->
+      <path d="M688 318 C668 170 932 170 912 318 C926 420 912 500 884 548 Q840 520 800 522 Q760 520 716 548 C688 500 674 420 688 318Z" fill="url(#hair)"/>
+      <path d="M716 548 C700 520 690 470 694 430 L720 470 Z M884 548 C900 520 910 470 906 430 L880 470Z" fill="url(#hairDark)" opacity=".6"/>
+
+      <!-- braid falling over the right shoulder -->
+      <g class="braid">
+        <g fill="url(#hair)" stroke="#c68ad8" stroke-width="2">
+          <ellipse cx="902" cy="440" rx="20" ry="26" transform="rotate(-14 902 440)"/>
+          <ellipse cx="910" cy="482" rx="19" ry="25" transform="rotate(14 910 482)"/>
+          <ellipse cx="916" cy="522" rx="18" ry="24" transform="rotate(-14 916 522)"/>
+          <ellipse cx="922" cy="561" rx="17" ry="23" transform="rotate(14 922 561)"/>
+          <ellipse cx="927" cy="598" rx="15" ry="21" transform="rotate(-14 927 598)"/>
+        </g>
+        <path d="M914 622 l-30 18 l6 -26z M940 622 l30 18 l-6 -26z" fill="#ff6f9f"/>
+        <circle cx="927" cy="624" r="8" fill="url(#gold)"/>
+        <path d="M918 630 Q927 680 912 700 Q930 690 936 660 Q940 690 944 702 Q942 670 936 630Z" fill="url(#hair)"/>
+      </g>
+
+      <!-- body: stage coat -->
+      <path d="M622 1000 L640 640 Q650 560 760 536 L840 536 Q950 560 960 640 L978 1000Z" fill="url(#coat)"/>
+      <!-- inner top -->
+      <path d="M760 536 L800 640 L840 536 Q860 640 852 1000 L748 1000 Q740 640 760 536Z" fill="url(#inner)"/>
+      <!-- lapels with gold piping -->
+      <path d="M760 536 L800 640 L770 700 L735 560Z" fill="#f4f0ff" stroke="url(#gold)" stroke-width="4"/>
+      <path d="M840 536 L800 640 L830 700 L865 560Z" fill="#f4f0ff" stroke="url(#gold)" stroke-width="4"/>
+      <path d="M748 700 L748 1000 M852 700 L852 1000" stroke="url(#gold)" stroke-width="5"/>
+      <!-- star brooch -->
+      <g transform="translate(800 720) scale(2.2)" fill="url(#gold)" filter="url(#glow)"><use href="#star"/></g>
+      <!-- shoulder pads -->
+      <path d="M640 640 Q650 580 712 560 L700 610 Q660 620 640 640Z" fill="url(#gold)" opacity=".9"/>
+      <path d="M960 640 Q950 580 888 560 L900 610 Q940 620 960 640Z" fill="url(#gold)" opacity=".9"/>
+      <!-- coat shading -->
+      <path d="M640 640 Q636 800 640 1000 L700 1000 Q680 820 700 620Z" fill="#c9c0ee" opacity=".45"/>
+
+      <!-- neck -->
+      <path d="M776 470 L776 540 Q800 556 824 540 L824 470Z" fill="url(#skin)"/>
+      <path d="M776 488 Q800 512 824 488 L824 500 Q800 524 776 500Z" fill="#f2c2b6" opacity=".8"/>
+      <!-- collar with a ribbon -->
+      <path d="M766 530 Q800 552 834 530 L840 548 Q800 572 760 548Z" fill="#fff" stroke="url(#gold)" stroke-width="3"/>
+      <path d="M800 556 l-30 -16 l2 30z M800 556 l30 -16 l-2 30z" fill="#ff6f9f"/>
+      <circle cx="800" cy="556" r="7" fill="#ff98b8"/>
+
+      <!-- face -->
+      <path d="M704 300 Q700 405 752 452 Q786 484 800 488 Q814 484 848 452 Q900 405 896 300Z" fill="url(#skin)"/>
+      <!-- shade under the bangs -->
+      <path d="M706 330 Q800 372 894 330 L896 300 L704 300Z" fill="#f4cfc5" opacity=".7"/>
+
+      <!-- closed, smiling eyes (singing) -->
+      <g fill="none" stroke="#3b2340" stroke-width="5" stroke-linecap="round">
+        <path d="M733 368 Q760 388 787 368"/>
+        <path d="M813 368 Q840 388 867 368"/>
+      </g>
+      <g stroke="#3b2340" stroke-width="3.5" stroke-linecap="round">
+        <path d="M733 368 l-9 -5 M738 375 l-8 2"/>
+        <path d="M867 368 l9 -5 M862 375 l8 2"/>
+      </g>
+      <!-- brows -->
+      <path d="M738 340 Q760 330 782 338" fill="none" stroke="#a77bc6" stroke-width="4" stroke-linecap="round"/>
+      <path d="M818 338 Q840 330 862 340" fill="none" stroke="#a77bc6" stroke-width="4" stroke-linecap="round"/>
+      <!-- blush -->
+      <ellipse cx="748" cy="404" rx="22" ry="10" fill="#ff8fb0" opacity=".45" filter="url(#soft)"/>
+      <ellipse cx="852" cy="404" rx="22" ry="10" fill="#ff8fb0" opacity=".45" filter="url(#soft)"/>
+      <!-- nose -->
+      <path d="M800 398 l-3 8" stroke="#e5a99c" stroke-width="3" stroke-linecap="round"/>
+      <!-- singing mouth -->
+      <g class="mouth">
+        <path d="M778 418 Q800 462 822 418 Q800 427 778 418Z" fill="#b6375b"/>
+        <path d="M788 440 Q800 454 812 440 Q800 434 788 440Z" fill="#ff8aa0"/>
+        <path d="M782 420 Q800 426 818 420 L816 424 Q800 430 784 424Z" fill="#fff"/>
+      </g>
+
+      <!-- front hair / bangs -->
+      <path d="M692 345 C684 220 780 176 800 180 C866 176 922 230 908 345
+               L890 300 Q884 330 872 352 L858 296 Q850 330 834 346 L822 290 Q812 320 798 344
+               L786 292 Q776 326 762 348 L752 298 Q744 330 728 352 L716 306 Q708 330 692 345Z" fill="url(#hair)"/>
+      <path d="M740 230 Q760 280 752 330 M860 230 Q842 280 850 328 M800 200 Q796 250 806 300" fill="none" stroke="#b58ae0" stroke-width="3" opacity=".45"/>
+      <!-- side locks -->
+      <path d="M700 300 Q680 410 706 492 Q716 440 730 392 Q716 350 724 306Z" fill="url(#hair)"/>
+      <path d="M900 300 Q920 410 894 492 Q884 440 870 392 Q884 350 876 306Z" fill="url(#hair)"/>
+      <!-- hair shine -->
+      <path d="M730 250 Q800 222 870 250 Q800 238 730 262Z" fill="#fff" opacity=".55"/>
+      <path d="M752 270 Q800 252 848 270" fill="none" stroke="#fff" stroke-width="3" opacity=".35"/>
+      <!-- a curl on top -->
+      <path d="M806 182 Q830 130 870 148 Q836 150 818 188Z" fill="url(#hair)"/>
+      <!-- star hair clips -->
+      <g fill="url(#gold)" filter="url(#glow)">
+        <use href="#star" transform="translate(722 276) scale(2.1) rotate(15)"/>
+        <use href="#star" transform="translate(746 258) scale(1.3)"/>
+      </g>
+
+      <!-- arm with the microphone (screen left) -->
+      <path d="M662 640 Q620 760 676 790 Q726 700 756 524" fill="none" stroke="url(#coat)" stroke-width="64" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M662 640 Q620 760 676 790" fill="none" stroke="#c9c0ee" stroke-width="20" stroke-linecap="round" opacity=".5"/>
+      <path d="M740 586 L770 520" stroke="url(#gold)" stroke-width="66" stroke-linecap="butt" opacity=".95"/>
+      <!-- microphone -->
+      <g transform="rotate(18 770 470)">
+        <rect x="758" y="470" width="24" height="92" rx="10" fill="#2a2440"/>
+        <rect x="758" y="470" width="24" height="16" fill="url(#gold)"/>
+        <circle cx="770" cy="456" r="24" fill="#cfd2e6"/>
+        <circle cx="770" cy="456" r="24" fill="none" stroke="#8e90aa" stroke-width="2"/>
+        <path d="M752 446 h36 M750 456 h40 M752 466 h36 M760 436 v40 M770 433 v46 M780 436 v40" stroke="#8e90aa" stroke-width="1.5"/>
+        <circle cx="762" cy="446" r="6" fill="#fff" opacity=".7"/>
+      </g>
+      <!-- hand around the mic -->
+      <path d="M742 488 Q760 476 784 486 Q796 510 786 528 Q762 538 744 526 Q734 506 742 488Z" fill="url(#skin)"/>
+      <path d="M752 494 q14 -4 26 2 M750 506 q14 -4 28 2 M750 518 q14 -4 26 2" fill="none" stroke="#e5a99c" stroke-width="2.5" stroke-linecap="round"/>
+
+      <!-- arm reaching out to the crowd (screen right) -->
+      <g class="wave">
+        <path d="M940 620 Q1030 640 1080 600 Q1120 560 1150 470" fill="none" stroke="url(#coat)" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M940 640 Q1030 660 1080 622" fill="none" stroke="#c9c0ee" stroke-width="16" stroke-linecap="round" opacity=".5"/>
+        <path d="M1132 520 L1160 446" stroke="url(#gold)" stroke-width="58" opacity=".95"/>
+        <!-- open hand -->
+        <g fill="url(#skin)" stroke="#f0bfb2" stroke-width="2">
+          <ellipse cx="1166" cy="414" rx="30" ry="34" transform="rotate(20 1166 414)"/>
+          <path d="M1150 386 q-6 -40 4 -46 q10 -2 10 40z"/>
+          <path d="M1166 382 q2 -46 14 -48 q10 2 2 46z"/>
+          <path d="M1182 388 q14 -40 24 -38 q8 6 -10 44z"/>
+          <path d="M1192 404 q24 -26 32 -20 q4 8 -22 32z"/>
+          <path d="M1140 424 q-30 -10 -32 -22 q6 -8 36 6z"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- floating music notes -->
+  <g fill="#ffd6f2" filter="url(#glow)">
+    <use href="#noteA" class="note" x="660" y="470" style="--dx:-90px; --r:-25deg; animation-delay:0s"/>
+    <use href="#noteB" class="note" x="900" y="440" style="--dx:80px; --r:20deg; animation-delay:1.5s"/>
+    <use href="#noteA" class="note" x="1180" y="380" style="--dx:60px; --r:30deg; animation-delay:3s"/>
+    <use href="#noteA" class="note" x="560" y="560" style="--dx:-60px; --r:-15deg; animation-delay:4.5s; fill:#fff3c4"/>
+    <use href="#noteB" class="note" x="1020" y="560" style="--dx:100px; --r:10deg; animation-delay:2.2s; fill:#d8ccff"/>
+  </g>
+
+  <!-- sparkles -->
+  <g fill="#fff6d8" filter="url(#glow)">
+    <use href="#star" class="spark" transform="translate(470 220) scale(1.6)" style="animation-delay:.2s"/>
+    <use href="#star" class="spark" transform="translate(1130 210) scale(2)" style="animation-delay:.9s"/>
+    <use href="#star" class="spark" transform="translate(1260 330) scale(1.2)" style="animation-delay:1.4s"/>
+    <use href="#star" class="spark" transform="translate(380 420) scale(1.1)" style="animation-delay:.6s"/>
+    <use href="#star" class="spark" transform="translate(600 150) scale(1.3)" style="animation-delay:1.8s"/>
+    <use href="#star" class="spark" transform="translate(990 130) scale(1.5)" style="animation-delay:1.1s"/>
+  </g>
+
+  <!-- confetti -->
+  <g id="confetti"></g>
+
+  <!-- ===== audience with light sticks ===== -->
+  <g id="crowd"></g>
+
+  <!-- vignette -->
+  <radialGradient id="vig" cx=".5" cy=".45" r=".75">
+    <stop offset=".6" stop-color="#000" stop-opacity="0"/>
+    <stop offset="1" stop-color="#000" stop-opacity=".55"/>
+  </radialGradient>
+  <rect width="1600" height="1000" fill="url(#vig)" pointer-events="none"/>
+</svg>
+
+<div class="caption">
+  <h1>ステラ、はじめてのステージ</h1>
+  <p>ORIGINAL VIRTUAL SINGER ・ DRAWN WITH CODE ONLY</p>
+</div>
+
+<script>
+// crowd and confetti are generated procedurally (still code only, no images)
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent && parent.appendChild(e);
+  return e;
+};
+let seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+const stickColors = ['#ff6ec7', '#ffd84a', '#9b7bff', '#6ef0ff', '#ff8a5c', '#ffffff'];
+const crowd = document.getElementById('crowd');
+for (let row = 0; row < 3; row++) {
+  const y = 880 + row * 50;
+  const n = 16 + row * 3;
+  const g = el('g', {}, crowd);
+  for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) * (1600 / n) + (rnd() - 0.5) * 40;
+    const hy = y + (rnd() - 0.5) * 16;
+    const shade = ['#1a1030', '#0d0820', '#05030c'][row];
+    // light stick held up
+    if (rnd() < 0.8) {
+      const c = stickColors[Math.floor(rnd() * stickColors.length)];
+      const side = rnd() < 0.5 ? -1 : 1;
+      const sg = el('g', { class: 'stick', style: `animation-delay:${(-rnd() * 1.1).toFixed(2)}s; animation-duration:${(0.9 + rnd() * 0.5).toFixed(2)}s` }, g);
+      el('path', { d: `M${x + side * 22} ${hy + 40} L${x + side * 30} ${hy - 50}`, stroke: shade, 'stroke-width': 18, 'stroke-linecap': 'round' }, sg);
+      el('line', { x1: x + side * 30, y1: hy - 54, x2: x + side * 36, y2: hy - 120, stroke: c, 'stroke-width': 16, 'stroke-linecap': 'round', opacity: 0.35, filter: 'url(#bigGlow)' }, sg);
+      el('line', { x1: x + side * 30, y1: hy - 54, x2: x + side * 36, y2: hy - 120, stroke: c, 'stroke-width': 7, 'stroke-linecap': 'round', filter: 'url(#glow)' }, sg);
+    }
+    // head and shoulders
+    el('ellipse', { cx: x, cy: hy, rx: 30, ry: 34, fill: shade }, g);
+    el('path', { d: `M${x - 70} ${hy + 140} Q${x - 60} ${hy + 40} ${x} ${hy + 36} Q${x + 60} ${hy + 40} ${x + 70} ${hy + 140}Z`, fill: shade }, g);
+  }
+}
+
+const confetti = document.getElementById('confetti');
+const confColors = ['#ff9ee0', '#fff3c4', '#b9a6ff', '#ffd84a', '#ffffff'];
+for (let i = 0; i < 46; i++) {
+  const x = rnd() * 1600, s = 5 + rnd() * 7;
+  const g = el('g', { class: 'confetti', style: `animation-duration:${(7 + rnd() * 7).toFixed(1)}s; animation-delay:${(-rnd() * 14).toFixed(1)}s` }, confetti);
+  el('rect', { x, y: 0, width: s, height: s * 1.6, fill: confColors[i % confColors.length], opacity: 0.8,
+               transform: `rotate(${Math.floor(rnd() * 180)} ${x} 0)` }, g);
+}
+</script>
+</body>
+</html>
